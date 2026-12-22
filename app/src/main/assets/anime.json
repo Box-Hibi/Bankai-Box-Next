@@ -1,0 +1,171 @@
+[
+  {
+    "pkg": "eu.kanade.tachiyomi.animeextension.es.jkanime",
+    "name": "Jkanime",
+    "anime": true,
+    "langs": [
+      "es"
+    ],
+    "url": "https://raw.githubusercontent.com/yuzono/anime-repo/69f95eaa70c4c8037074a73b55e887c9d3c247df/apk/aniyomi-es.jkanime-v16.57.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/yuzono/anime-repo@repo/icon/eu.kanade.tachiyomi.animeextension.es.jkanime.png",
+    "digest": "557060d9582a659124485b29ca592f4811a10f509d218f9117316dd8491ec6d9",
+    "entry": ".ExtensionGenerated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.animeextension.es.animeav1",
+    "name": "AnimeAv1",
+    "anime": true,
+    "langs": [
+      "es"
+    ],
+    "url": "https://raw.githubusercontent.com/yuzono/anime-repo/69f95eaa70c4c8037074a73b55e887c9d3c247df/apk/aniyomi-es.animeav1-v16.10.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/yuzono/anime-repo@repo/icon/eu.kanade.tachiyomi.animeextension.es.animeav1.png",
+    "digest": "d1a4e5adbf84b792ea971941965bd99f53aee38d8e208b6b8d1abf1654a1386d",
+    "entry": ".ExtensionGenerated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.animeextension.es.animelatinohd",
+    "name": "AnimeLatinoHD",
+    "anime": true,
+    "langs": [
+      "es"
+    ],
+    "url": "https://raw.githubusercontent.com/yuzono/anime-repo/69f95eaa70c4c8037074a73b55e887c9d3c247df/apk/aniyomi-es.animelatinohd-v16.60.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/yuzono/anime-repo@repo/icon/eu.kanade.tachiyomi.animeextension.es.animelatinohd.png",
+    "digest": "268d6b0097eb41c40309ffae507010165ba84963e3843d6de2ca981abfc82f4e",
+    "entry": ".ExtensionGenerated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.animeextension.es.legionanime",
+    "name": "LegionAnime",
+    "anime": true,
+    "langs": [
+      "es"
+    ],
+    "url": "https://raw.githubusercontent.com/yuzono/anime-repo/69f95eaa70c4c8037074a73b55e887c9d3c247df/apk/aniyomi-es.legionanime-v16.54.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/yuzono/anime-repo@repo/icon/eu.kanade.tachiyomi.animeextension.es.legionanime.png",
+    "digest": "b0fe79652b8546ae4cd8adbe7f73b03b30d78a927dd61272cbacae9926fc65c3",
+    "entry": ".ExtensionGenerated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.animeextension.es.monoschinos",
+    "name": "MonosChinos",
+    "anime": true,
+    "langs": [
+      "es"
+    ],
+    "url": "https://raw.githubusercontent.com/yuzono/anime-repo/69f95eaa70c4c8037074a73b55e887c9d3c247df/apk/aniyomi-es.monoschinos-v16.61.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/yuzono/anime-repo@repo/icon/eu.kanade.tachiyomi.animeextension.es.monoschinos.png",
+    "digest": "82ee68cf93224a062cb889950863317d839335933c9f23bb65beda2f7e3df7e1",
+    "entry": ".ExtensionGenerated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.animeextension.es.animenix",
+    "name": "Animenix",
+    "anime": true,
+    "langs": [
+      "es"
+    ],
+    "url": "https://raw.githubusercontent.com/yuzono/anime-repo/69f95eaa70c4c8037074a73b55e887c9d3c247df/apk/aniyomi-es.animenix-v16.31.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/yuzono/anime-repo@repo/icon/eu.kanade.tachiyomi.animeextension.es.animenix.png",
+    "digest": "ab790b27fdc0d7ba133b46220451888af4aa67931848c4c5c2328487aee3073b",
+    "entry": ".ExtensionGenerated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.animeextension.es.azanimex",
+    "name": "az-animex",
+    "anime": true,
+    "langs": [
+      "es"
+    ],
+    "url": "https://raw.githubusercontent.com/yuzono/anime-repo/69f95eaa70c4c8037074a73b55e887c9d3c247df/apk/aniyomi-es.azanimex-v16.6.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/yuzono/anime-repo@repo/icon/eu.kanade.tachiyomi.animeextension.es.azanimex.png",
+    "digest": "fa21ad8c975c3ffb2f99c5394fe47ad79d839122b6d0fd3e1e331498d1e4d94e",
+    "entry": ".ExtensionGenerated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.animeextension.es.beatzanime",
+    "name": "BeatZ Anime",
+    "anime": true,
+    "langs": [
+      "es"
+    ],
+    "url": "https://raw.githubusercontent.com/yuzono/anime-repo/69f95eaa70c4c8037074a73b55e887c9d3c247df/apk/aniyomi-es.beatzanime-v16.6.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/yuzono/anime-repo@repo/icon/eu.kanade.tachiyomi.animeextension.es.beatzanime.png",
+    "digest": "52f013fbc248a84761277fb0b7c139f3f3810687fc3b158e1f5b6ba54d364d4f",
+    "entry": ".ExtensionGenerated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.animeextension.es.katanime",
+    "name": "Katanime",
+    "anime": true,
+    "langs": [
+      "es"
+    ],
+    "url": "https://raw.githubusercontent.com/yuzono/anime-repo/69f95eaa70c4c8037074a73b55e887c9d3c247df/apk/aniyomi-es.katanime-v16.28.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/yuzono/anime-repo@repo/icon/eu.kanade.tachiyomi.animeextension.es.katanime.png",
+    "digest": "4be7c6c2e2b7cf8446795c4645484722c1224f01143380746b79a18c73931b14",
+    "entry": ".ExtensionGenerated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.animeextension.es.mundodonghua",
+    "name": "MundoDonghua",
+    "anime": true,
+    "langs": [
+      "es"
+    ],
+    "url": "https://raw.githubusercontent.com/yuzono/anime-repo/69f95eaa70c4c8037074a73b55e887c9d3c247df/apk/aniyomi-es.mundodonghua-v16.52.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/yuzono/anime-repo@repo/icon/eu.kanade.tachiyomi.animeextension.es.mundodonghua.png",
+    "digest": "7655ba16531e0a3cd10583a1bb4ca4ee9444ebe023b20a72139cf56fa9e614fd",
+    "entry": ".ExtensionGenerated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.animeextension.es.sololatino",
+    "name": "SoloLatino",
+    "anime": true,
+    "langs": [
+      "es"
+    ],
+    "url": "https://raw.githubusercontent.com/yuzono/anime-repo/69f95eaa70c4c8037074a73b55e887c9d3c247df/apk/aniyomi-es.sololatino-v16.34.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/yuzono/anime-repo@repo/icon/eu.kanade.tachiyomi.animeextension.es.sololatino.png",
+    "digest": "2a8941918f69a6d71fddfef181b60a06681452e6348b4a59f8b6af492a9ef83d",
+    "entry": ".ExtensionGenerated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.animeextension.es.veranime",
+    "name": "VerAni.me",
+    "anime": true,
+    "langs": [
+      "es"
+    ],
+    "url": "https://raw.githubusercontent.com/yuzono/anime-repo/69f95eaa70c4c8037074a73b55e887c9d3c247df/apk/aniyomi-es.veranime-v16.10.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/yuzono/anime-repo@repo/icon/eu.kanade.tachiyomi.animeextension.es.veranime.png",
+    "digest": "69e71bf245b8fd59117e7733f1b5228e755083d345c43d3c9e56373a37e7ea36",
+    "entry": ".ExtensionGenerated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.animeextension.es.veranimes",
+    "name": "VerAnimes",
+    "anime": true,
+    "langs": [
+      "es"
+    ],
+    "url": "https://raw.githubusercontent.com/yuzono/anime-repo/69f95eaa70c4c8037074a73b55e887c9d3c247df/apk/aniyomi-es.veranimes-v16.29.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/yuzono/anime-repo@repo/icon/eu.kanade.tachiyomi.animeextension.es.veranimes.png",
+    "digest": "720ac23b8881d7938ab9eb9926b1a38ee2490122372f9e8d5eb6b21827d6ce21",
+    "entry": ".ExtensionGenerated",
+    "warning": "SAFE"
+  }
+]

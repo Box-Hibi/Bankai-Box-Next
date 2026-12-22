@@ -1,0 +1,27 @@
+Bankai Box uses parts of the following open-source projects under Apache-2.0.
+
+Mihon, The Mihon Open Source Project
+https://github.com/mihonapp/mihon/tree/e432937015fd6a8ba91f9cfec4e1692e6a265c3c
+Manga source API, RxCoroutineBridge, JsonObject and network helpers.
+
+Aniyomi, the Aniyomi contributors
+https://github.com/aniyomiorg/aniyomi/tree/97414446b8a95994c72dd33c41c971a89d4d25b8
+Anime source API and JsoupExtensions.
+
+Compatibility changes for Bankai Box are marked in the adapted files.
+See Apache-2.0.txt for the full license.
+
+The extension directory includes names, language tags, versioned download addresses,
+entry points, and fingerprints from https://github.com/yuzono/anime-repo and
+https://github.com/keiyoushi/extensions. Extension packages are not distributed here.
+
+The separate data table titles/anime.* is adapted from anime-offline-database
+by manami-project (release 2026-27). Normalized, unambiguous names with
+MyAnimeList IDs are distributed under ODbL 1.0 and DbCL 1.0. See Manami-ODbL.txt.
+https://github.com/manami-project/anime-offline-database/releases/tag/2026-27
+
+The table titles/book.* is adapted from Dango community-mapping. See Dango-MIT.txt.
+https://github.com/dango-service/community-mapping
+
+The tables and tools/titles.py are available from https://github.com/Box-Hibi/Bankai-Box
+Each table is a gzip-compressed UTF-8 TSV split into ordered chunks.

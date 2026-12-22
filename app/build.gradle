@@ -1,0 +1,72 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.serialization'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
+def dataOnly = providers.gradleProperty('bankaiDataOnly').orNull == 'true'
+android {
+    sourceSets.main.java.setSrcDirs(['src/zero/java','src/native/java','src/main/java/mihon','src/main/java/tachiyomi','src/main/java/eu','build/generated/engine'])
+    sourceSets.debug.java.setSrcDirs(['src/zeroDebug/java'])
+    sourceSets.test.java.setSrcDirs(['src/zeroTest/java'])
+    testOptions.unitTests.returnDefaultValues = true
+    packaging { resources { excludes += 'META-INF/versions/9/OSGI-INF/MANIFEST.MF' } }
+    namespace 'box.bankai'
+    compileSdk 36
+    buildToolsVersion '35.0.0'
+    defaultConfig {
+        applicationId 'com.boxhibi.bankai.next'
+        if (providers.gradleProperty('bankaiTrial').orNull == 'true') applicationIdSuffix '.preview'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '2.0'
+        buildConfigField 'boolean','NATIVE_SOURCES',(!dataOnly).toString()
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+    buildFeatures { compose true; buildConfig true }
+}
+dependencies {
+    implementation 'dev.chrisbanes.haze:haze:1.2.2'
+    implementation 'androidx.compose.ui:ui-tooling-preview'
+    debugImplementation 'androidx.compose.ui:ui-tooling'
+    implementation 'com.github.mihonapp:injekt:91edab2317'
+    implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.9.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json-okio:1.9.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+    implementation 'io.reactivex:rxjava:1.3.8'
+    implementation 'androidx.preference:preference-ktx:1.2.1'
+    implementation 'org.nanohttpd:nanohttpd:2.3.1'
+    implementation 'com.squareup.okhttp3:okhttp-brotli:5.4.0'
+    implementation "com.squareup.okhttp3:okhttp-zstd:5.4.0"
+    implementation platform('androidx.compose:compose-bom:2024.12.01')
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.material:material-icons-extended'
+    implementation 'androidx.activity:activity-compose:1.10.0'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7'
+    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.7'
+    implementation 'androidx.work:work-runtime-ktx:2.10.0'
+    implementation 'androidx.media3:media3-datasource-okhttp:1.5.1'
+    implementation 'io.coil-kt:coil-compose:2.7.0'
+    implementation 'com.squareup.okhttp3:okhttp:5.4.0'
+    implementation 'com.squareup.okhttp3:okhttp-dnsoverhttps:5.4.0'
+    implementation 'org.jsoup:jsoup:1.22.2'
+    implementation 'com.google.code.gson:gson:2.11.0'
+    for (module in ['exoplayer','exoplayer-hls','exoplayer-dash','ui']) {
+        implementation "androidx.media3:media3-$module:1.5.1"
+    }
+    testImplementation 'junit:junit:4.13.2'
+}
+kotlin { compilerOptions { freeCompilerArgs.add("-Xjvm-default=all-compatibility"); optIn.add("kotlin.time.ExperimentalTime");optIn.add("kotlinx.serialization.ExperimentalSerializationApi") } }
+
+tasks.register('engineSources',Sync) {
+    from 'src/main/java/box/bankai'
+    include 'Provider.kt','Host.kt','Sources.kt','Storage.kt','CatalogProcess.kt'
+    into 'build/generated/engine'
+}
+tasks.named('preBuild').configure { dependsOn 'engineSources' }
