@@ -101,7 +101,9 @@ jobs:
         timeout-minutes: 12
         env:
           APK: ${{ steps.release.outputs.apk }}
-        run: bash tools/emulator.sh
+        run: |
+          python3 -m pip install --quiet pillow || echo "Vistas previas opcionales no disponibles"
+          bash tools/emulator.sh
       - uses: actions/upload-artifact@v7
         if: always() && hashFiles('screens/*.png') != ''
         with:

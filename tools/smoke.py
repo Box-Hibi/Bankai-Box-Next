@@ -8,11 +8,17 @@ def shot(name):
     dest.mkdir(exist_ok=True)
     raw=sp.check_output(["adb","exec-out","screencap","-p"],timeout=20)
     (dest/(name+".png")).write_bytes(raw)
-    if shutil.which("convert"):
-        preview=sp.run(["convert","png:-","-resize","320x","-quality","72","jpeg:-"],input=raw,capture_output=True)
-        if preview.returncode==0:
-            for i in range(0,len(preview.stdout),1500):
-                print("Preview-"+name+" "+base64.b64encode(preview.stdout[i:i+1500]).decode())
+    try:
+        from PIL import Image
+        import io
+        im=Image.open(io.BytesIO(raw)).convert("RGB")
+        im.thumbnail((300,625))
+        stream=io.BytesIO()
+        im.save(stream,format="JPEG",quality=66)
+        buf=stream.getvalue()
+        for i in range(0,len(buf),1500):
+            print("Preview-"+name+" "+base64.b64encode(buf[i:i+1500]).decode())
+    except ImportError:pass
 def pid(s=""):
     try:return adb("pidof",pkg+s)
     except sp.CalledProcessError:return ""
@@ -68,6 +74,10 @@ try:
     time.sleep(6)
     print("Lector manga", [t[:28] for t,_ in screen() if t][:22],flush=True)
     shot("Lectura")
+    for typ in ("Manhua","Manhwa","Manga","Todo"):
+        tap(typ)
+        time.sleep(1)
+        print("Filtro",typ,[t[:22] for t,_ in screen() if t][8:15],flush=True)
     tap("Buscar en todas las colecciones")
     adb("input","text","Piece")
     time.sleep(3)
@@ -79,7 +89,7 @@ try:
         time.sleep(2)
     print("Obras",[t[:30] for t,_ in rows if t][:26])
     if any(t.upper()=="ONE PIECE" for t,_ in rows):
-        tap("ONE PIECE")
+        tap("ONE PIECE") 
         for _ in range(9):
             rows=screen()
             if any(t=="Empezar a leer" for t,_ in rows):

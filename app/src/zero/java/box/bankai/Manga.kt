@@ -34,7 +34,7 @@ private fun category(w:Work):String{
         w.type=="manhua" || "manhua" in tags || w.author=="iCiyuan" || canonical(w.title) in setOf("soy el gran inmortal","evolucion infinita reencarnado como un arbol") ->"Manhua"
         w.type=="manhwa" || "manhwa" in tags ->"Manhwa"
         w.source.contains(".webtoons:") || "webtoon" in tags ->"Webtoon"
-        w.type=="manga" || w.source.contains(".mangaplus:")->"Manga"
+        w.type=="manga" || w.source.contains(".mangaplus:") || canonical(w.title) in setOf("one piece","naruto","boruto","bleach","dandadan","berserk","boku no hero academia","kimetsu no yaiba","jujutsu kaisen","spy x family","gachiakuta","chainsaw man","dragon ball","kengan omega")->"Manga"
         else->"Cómic"
     }
 }
@@ -168,7 +168,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
             if(problem)TextButton({retry++},edge){Text("No se pudo cargar · Reintentar")}
             if(active==null){
                 val book=detail?:chosen
-                val saved=prefs.getString("read:"+book.id,"")
+                val saved=prefs.getString("read:"+book.id,null)?.takeIf{key->book.parts.any{it.id==key}}
                 val other=(results+vm.comics).filter{canonical(it.title)==canonical(chosen.title)&&it.id!=chosen.id}.distinctBy{it.id}
                 LazyColumn(contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                     item{
@@ -202,7 +202,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                 key(part.id,horizontal){
                     val k="page:"+chosen.id+":"+part.id
                     val pos=prefs.getInt(k,0).coerceIn(part.pages.indices)
-                    val scroll=rememberLazyListState(pos)
+                    val scroll=rememberLazyListState(pos) 
                     val pager=androidx.compose.foundation.pager.rememberPagerState(initialPage=pos){part.pages.size}
                     val current=if(horizontal)pager.currentPage else scroll.firstVisibleItemIndex.coerceAtMost(part.pages.lastIndex)
                     val next=detail?.following(active)
