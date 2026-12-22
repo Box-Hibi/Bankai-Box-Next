@@ -73,12 +73,34 @@ class EngineZero(val app:Application):AndroidViewModel(app){
         history.edit().putString(s.id,json.toJson(record)).apply()
         progress=listOf(record)+progress.filterNot{it.show.id==s.id}
     }
-    data class Backup(val version:Int,val favorites:List<Show>,val records:List<Progress>)
+    data class Reading(val id:String,val title:String,val cover:String,val chapter:String,val label:String,val position:Int,val total:Int,val stamp:Long)
+    private val readingStore=app.getSharedPreferences("readings",0)
+    var readings by mutableStateOf(readSaved("readings",Reading::class.java).sortedByDescending{it.stamp})
+    var resumeBook by mutableStateOf<Reading?>(null)
+    private fun saveReading(r:Reading){
+        readingStore.edit().putString(r.id,json.toJson(r)).apply()
+        val edit=prefs.edit().putString("read:"+r.id,r.chapter).putLong("seen:"+r.id,r.stamp)
+        if(r.total>0)edit.putInt("page:"+r.id+":"+r.chapter,r.position)
+        edit.apply()
+    }
+    fun noteReading(w:Work,p:Part,pos:Int=0,total:Int=0){
+        val r=Reading(w.id,w.title,w.cover,p.id,p.title,pos,total,System.currentTimeMillis())
+        saveReading(r)
+        readings=listOf(r)+readings.filterNot{it.id==w.id}
+    }
+    fun removeReading(r:Reading){
+        readingStore.edit().remove(r.id).apply()
+        val edit=prefs.edit().remove("read:"+r.id).remove("seen:"+r.id)
+        prefs.all.keys.filter{it.startsWith("page:"+r.id+":")}.forEach{edit.remove(it)}
+        edit.apply()
+        readings=readings.filterNot{it.id==r.id}
+    }
+    data class Backup(val version:Int,val favorites:List<Show>,val records:List<Progress>,val readings:List<Reading>?=null)
     fun transfer(uri:android.net.Uri,restore:Boolean){
         if(uri.scheme!="content")return
         viewModelScope.launch{
             val store=app.contentResolver
-            val snapshot=Backup(1,fav,progress)
+            val snapshot=Backup(2,fav,progress,readings)
             if(!restore){
                 val ok=attempt(60000){
                     val bytes=json.toJson(snapshot).toByteArray()
@@ -101,7 +123,13 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                     }
                 }
                 val b=json.fromJson(bytes.toString("UTF-8"),Backup::class.java)
-                require(b.version==1 && b.records.size+b.favorites.size<=10000)
+                require(b.version in 1..2 && b.records.size+b.favorites.size+b.readings.orEmpty().size<=10000)
+                val key=Regex("[0-9a-f]{64}")
+                require(b.readings.orEmpty().all{
+                    it.id.matches(key) && it.chapter.matches(key) && it.title.length in 1..1000 &&
+                    it.label.length<=1500 && it.cover.length<=4096 && (it.cover.isBlank()||it.cover.startsWith("https://")) &&
+                    it.total in 0..100000 && it.position in 0 until maxOf(it.total,1) && it.stamp>0
+                })
                 for(s in b.favorites+b.records.map{it.show}){
                     require(s.id.length in 1..512 && s.title.length in 1..500 && s.aliases.length<=50000 && s.format.length<=90 && s.status.length<=120 && s.tags.length<=8000)
                     require(s.art.isBlank() || s.art.startsWith("https://"))
@@ -110,6 +138,9 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                 b
             }
             if(copy==null){issue="No se pudo leer la copia de Bankai Box";return@launch}
+            val merged=(readings+copy.readings.orEmpty()).sortedByDescending{it.stamp}.distinctBy{it.id}
+            merged.filterNot{it in readings}.forEach(::saveReading)
+            readings=merged
             fav=(fav+copy.favorites).distinctBy{it.id}
             progress=(progress+copy.records).sortedByDescending{it.stamp}.distinctBy{it.show.id}
             val f=app.getSharedPreferences("fav",0).edit()
@@ -124,7 +155,13 @@ class EngineZero(val app:Application):AndroidViewModel(app){
             issue="Biblioteca restaurada"
         }
     }
-    fun clearHistory(){history.edit().clear().apply();progress=emptyList()}
+    fun clearHistory(){
+        history.edit().clear().apply();progress=emptyList()
+        readingStore.edit().clear().apply();readings=emptyList()
+        val edit=prefs.edit()
+        prefs.all.keys.filter{it.startsWith("seen:")||it.startsWith("read:")||it.startsWith("page:")}.forEach{edit.remove(it)}
+        edit.apply()
+    }
     suspend fun find(q:String,g:String,k:String,status:String,year:String,limit:Int):List<Show>{
         val extra=videoIndex
         return withContext(Dispatchers.IO){

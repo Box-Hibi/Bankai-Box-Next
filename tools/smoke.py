@@ -138,6 +138,18 @@ try:
                 tap("Empezar a leer")
                 time.sleep(15)
                 print("Lectura vertical",[t[:35] for t,_ in screen() if t][:14],adb("logcat -d -s BankaiReader:I").splitlines()[-3:])
+    tap("Mi lista")
+    tap("Lecturas")
+    library=screen()
+    print("Lecturas guardadas",[t[:32] for t,_ in library if t][:18],flush=True)
+    assert any(t.lower()=="one piece" for t,_ in library),"No se conservó el capítulo"
+    shot("Lecturas")
+    tap("ONE PIECE")
+    for _ in range(7):
+        if any(t=="Volver al catálogo" for t,_ in screen()) and any(t=="Abrir en navegador" or t.startswith("Página ") for t,_ in screen()):break
+        time.sleep(2)
+    else:raise RuntimeError("No se pudo retomar el capítulo de One Piece")
+    print("Retomar capítulo OK",flush=True)
     tap("Ajustes")
     shot("Ajustes")
     tap("Inicio")

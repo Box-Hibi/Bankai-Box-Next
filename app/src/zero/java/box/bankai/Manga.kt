@@ -62,6 +62,19 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
     var filters by rememberSaveable{mutableStateOf(false)}
     var chapterFilter by rememberSaveable{mutableStateOf("")}
     var horizontal by rememberSaveable{mutableStateOf(prefs.getBoolean("paged",false))}
+    var requested by remember{mutableStateOf(vm.resumeBook)}
+    LaunchedEffect(vm.resumeBook){
+        val target=vm.resumeBook?:return@LaunchedEffect
+        requested=target
+        group="Todo";selected="Todas";page=1;q=target.title.take(90)
+        vm.resumeBook=null
+    }
+    LaunchedEffect(results,vm.comics,requested,q){
+        val target=requested?:return@LaunchedEffect
+        if(q!=target.title.take(90))return@LaunchedEffect
+        val match=(results+vm.comics).firstOrNull{it.id==target.id}?:return@LaunchedEffect
+        if(work==null)work=match
+    }
     val chosen=work
     val active=chapter
     var official by remember(chosen,active){mutableStateOf<String?>(null)}
@@ -70,7 +83,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
         val pkg=options.firstOrNull{it.name==selected}?.pkg
         if(page>1)emptyList() else vm.comics.filter{it.inGroup(group) && (pkg==null || it.source.startsWith("ext:"+pkg+":")) && (term.isEmpty() || canonical(it.title).contains(term))}
     }
-    fun previous(){if(chapter!=null){chapter=null;data=null}else{work=null;detail=null;chapterFilter=""}}
+    fun previous(){requested=null;if(chapter!=null){chapter=null;data=null}else{work=null;detail=null;chapterFilter=""}}
     BackHandler(chosen!=null){previous()}
     LaunchedEffect(options,q,group,selected,page,retry,chosen,active,if(chosen==null)cached.size else 0){
         if(options.isEmpty())return@LaunchedEffect
@@ -109,12 +122,17 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                     val remote=if(retry==0 && chosen.reference=="indexed")withTimeoutOrNull(5000){vm.cloudDetail(chosen)} else null
                     val full=remote?:withTimeout(25000){withContext(Dispatchers.IO){checkNotNull(vm.library(ext)).details(chosen)}}
                     ensureActive();check(safe(full)&&full.parts.isNotEmpty());detail=full
+                    val target=requested
+                    if(target?.id==chosen.id){
+                        requested=null
+                        chapter=full.parts.firstOrNull{it.id==target.chapter}
+                    }
                 }else{
                     data=null
                     val pageLink=publisherPage(chosen,active)
                     if(pageLink!=null && chosen.source.contains(".mangaplus:")){
                         official=pageLink
-                        prefs.edit().putString("read:"+chosen.id,active.id).putLong("seen:"+chosen.id,System.currentTimeMillis()).apply()
+                        vm.noteReading(chosen,active)
                         return@LaunchedEffect
                     }
                     val part=withTimeout(36000){withContext(Dispatchers.IO){
@@ -134,7 +152,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
     Column(Modifier.fillMaxSize()){
         if(chosen==null){
             Heading("Biblioteca manga")
-            OutlinedTextField(q,{q=it.take(90);page=1},edge.fillMaxWidth(),placeholder={Text("Buscar en todas las colecciones",fontSize=13.sp)},singleLine=true,shape=shape,leadingIcon={Icon(Icons.Rounded.Search,null)},trailingIcon={IconButton({filters=!filters}){Icon(Icons.Rounded.Tune,"Colecciones")}})
+            OutlinedTextField(q,{requested=null;q=it.take(90);page=1},edge.fillMaxWidth(),placeholder={Text("Buscar en todas las colecciones",fontSize=13.sp)},singleLine=true,shape=shape,leadingIcon={Icon(Icons.Rounded.Search,null)},trailingIcon={IconButton({filters=!filters}){Icon(Icons.Rounded.Tune,"Colecciones")}})
             Pills(listOf("Todo","Manga","Manhwa","Manhua","Webtoon","Cómic"),group){group=it;page=1}
             if(filters){
                 Pills(listOf("Todas")+options.map{it.name},selected){selected=it;page=1}
@@ -149,7 +167,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
             key(group,q,selected,page){
                 LazyVerticalGrid(GridCells.Fixed(3),contentPadding=PaddingValues(14.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(18.dp)){
                     tiles(list){book->
-                        Column(Modifier.clickable{work=book;retry=0}){
+                        Column(Modifier.clickable{requested=null;work=book;retry=0}){
                             Box{
                                 Poster(book.asShow(),Modifier.fillMaxWidth().aspectRatio(.67f))
                                 Text(if(prefs.contains("read:"+book.id))"Continuar" else category(book),Modifier.align(Alignment.BottomStart).padding(6.dp).background(ink.copy(.92f),CircleShape).padding(8.dp,4.dp),fontSize=10.sp,color=lilac,fontWeight=FontWeight.Bold)
@@ -221,7 +239,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                     val current=if(horizontal)pager.currentPage else scroll.firstVisibleItemIndex.coerceAtMost(part.pages.lastIndex)
                     val next=detail?.following(active)
                     LaunchedEffect(current){
-                        prefs.edit().putString("read:"+chosen.id,active.id).putLong("seen:"+chosen.id,System.currentTimeMillis()).putInt(k,current).apply()
+                        vm.noteReading(chosen,active,current,part.pages.size)
                         if(vm.canWarm())for(url in part.pages.drop(current+1).take(2)){
                             vm.app.imageLoader.execute(chosen.readerImage(vm,url,part))
                         }

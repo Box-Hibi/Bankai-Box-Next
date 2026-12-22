@@ -109,8 +109,32 @@ fun Library(vm:EngineZero){
     Column{
         Heading("Mi lista")
         Text(vm.fav.size.toString()+" favoritos   ·   "+vm.progress.count{!it.done}+" en progreso   ·   "+vm.saved.size+" descargas",edge,fontSize=12.sp,color=lilac)
-        Pills(listOf("Favoritos","Historial","Descargas"),tab){tab=it}
-        if(tab=="Descargas"){
+        Pills(listOf("Favoritos","Lecturas","Historial","Descargas"),tab){tab=it}
+        if(tab=="Lecturas"){
+            if(vm.readings.isEmpty())Text("Aquí aparecerán los capítulos que abras en Manga.",edge,color=muted)
+            LazyColumn(contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                items(vm.readings,key={it.id}){r->
+                    Row(Modifier.fillMaxWidth().clip(shape).background(slate).clickable{
+                        vm.resumeBook=r;vm.page=4
+                    }.padding(10.dp),verticalAlignment=Alignment.CenterVertically){
+                        AsyncImage(r.cover,null,Modifier.size(65.dp,92.dp).clip(RoundedCornerShape(10.dp)),contentScale=ContentScale.Crop)
+                        Column(Modifier.weight(1f).padding(horizontal=12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                            Text(r.title,maxLines=2,fontWeight=FontWeight.Bold,overflow=TextOverflow.Ellipsis)
+                            Text(r.label,maxLines=1,color=muted,overflow=TextOverflow.Ellipsis,fontSize=12.sp)
+                            if(r.total>0){
+                                LinearProgressIndicator(progress={(r.position+1f)/r.total},color=lilac)
+                                Note("Página "+(r.position+1)+" de "+r.total)
+                            }else Text("Retomar capítulo",color=lilac,fontSize=12.sp)
+                        }
+                        var remove by remember{mutableStateOf(false)}
+                        IconButton({remove=true}){Icon(Icons.Rounded.Close,"Quitar lectura")}
+                        if(remove)AlertDialog(onDismissRequest={remove=false},title={Text("¿Olvidar el progreso de esta obra?")},
+                            confirmButton={TextButton({remove=false;vm.removeReading(r)}){Text("Olvidar")}},
+                            dismissButton={TextButton({remove=false}){Text("Cancelar")}})
+                    }
+                }
+            }
+        }else if(tab=="Descargas"){
             Text("En cola · "+vm.downloads,edge,color=mint)
             if(vm.saved.isEmpty())Text("Aquí aparecerán las descargas directas compatibles.",edge,color=muted)
             LazyColumn{items(vm.saved){w->
@@ -157,7 +181,7 @@ fun Preferences(vm:EngineZero){
         Column(edge,verticalArrangement=Arrangement.spacedBy(8.dp)){
             Note("Las búsquedas del índice son locales. Al consultar ediciones se envía el título a proveedores externos. Sus módulos verificados se ejecutan en un proceso separado con permisos de la app.")
             TextButton({vm.reload();vm.issue="Actualizando catálogos"}){Text("Actualizar fuentes")}
-            Note("Guarda favoritos e historial en un archivo privado. Al restaurar se combinan las listas y se conserva el progreso más reciente.")
+            Note("Guarda favoritos, historial de anime y lecturas en un archivo privado. Al restaurar se combinan las listas y se conserva el progreso más reciente.")
             Row{
                 TextButton({exportFile.launch("Bankai-Box.json")}){Text("Crear copia")}
                 TextButton({importFile.launch(arrayOf("application/json","text/plain"))}){Text("Restaurar")}
@@ -168,5 +192,5 @@ fun Preferences(vm:EngineZero){
             TextButton({uri.openUri("https://opendatacommons.org/licenses/odbl/1-0/")}){Text("Licencia de los datos")}
         }
     }
-    if(clear)AlertDialog(onDismissRequest={clear=false},title={Text("¿Borrar el historial y el progreso?")},confirmButton={TextButton({vm.clearHistory();clear=false}){Text("Borrar")}},dismissButton={TextButton({clear=false}){Text("Cancelar")}})
+    if(clear)AlertDialog(onDismissRequest={clear=false},title={Text("¿Borrar el historial de anime y las lecturas?")},confirmButton={TextButton({vm.clearHistory();clear=false}){Text("Borrar")}},dismissButton={TextButton({clear=false}){Text("Cancelar")}})
 }
