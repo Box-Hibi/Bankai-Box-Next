@@ -134,7 +134,7 @@ fun Rail(vm:EngineZero,name:String,rows:List<Show>){
 
 @Composable
 fun Discover(vm:EngineZero){
-    val picks=vm.rails.values.firstOrNull().orEmpty().filter{it.status!="Próximamente"}.take(7).ifEmpty{vm.live.take(7)}
+    val picks=(vm.live+vm.rails.values.firstOrNull().orEmpty()).filter{it.status!="Próximamente" && it.art.isNotBlank() && it.title.length<49}.distinctBy{it.id}.take(7)
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=32.dp)){
         if(picks.isNotEmpty())item{
             val pages=rememberPagerState{picks.size}

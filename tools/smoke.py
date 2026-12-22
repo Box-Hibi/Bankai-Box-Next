@@ -94,10 +94,8 @@ try:
             rows=screen()
             if any(t=="Empezar a leer" for t,_ in rows):
                 tap("Empezar a leer")
-                for _ in range(14):
-                    time.sleep(2)
-                    if "Imagen cargada" in adb("logcat -d -s BankaiReader:I"):break
-                print("capítulo abierto", "Imagen cargada" in adb("logcat -d -s BankaiReader:I"),flush=True)
+                time.sleep(16)
+                print("Visor de One Piece",adb("logcat -d -s BankaiReader:I").splitlines()[-2:],flush=True)
                 break
             time.sleep(2)
         print("Estado lector",[t[:40] for t,_ in screen() if t][:15])
@@ -122,8 +120,24 @@ try:
                         before=adb("logcat -d -s BankaiReader:I").count("Imagen cargada")
                         tap("Empezar a leer")
                         time.sleep(12)
-                        print("Segunda lectura",adb("logcat -d -s BankaiReader:I").count("Imagen cargada")>before)
+                        print("Segunda lectura",[t[:32] for t,_ in screen() if t][:17],flush=True)
                         break
+    for _ in range(2):
+        if any(t=="Volver al catálogo" for t,_ in screen()):tap("Volver al catálogo")
+    if any(t.lower()=="dandadan" and int(re.findall(r"\d+",b)[1])<320 for t,b in screen()):
+        tap("Dandadan")
+        adb("input","keyevent","KEYCODE_MOVE_END")
+        for _ in range(8):adb("input","keyevent","KEYCODE_DEL")
+        adb("input","text","emperatriz")
+        adb("input","keyevent","KEYCODE_BACK")
+        time.sleep(4)
+        if any(t=="La emperatriz divorciada" for t,_ in screen()):
+            tap("La emperatriz divorciada")
+            time.sleep(5)
+            if any(t=="Empezar a leer" for t,_ in screen()):
+                tap("Empezar a leer")
+                time.sleep(15)
+                print("Lectura vertical",[t[:35] for t,_ in screen() if t][:14],adb("logcat -d -s BankaiReader:I").splitlines()[-3:])
     tap("Ajustes")
     shot("Ajustes")
     tap("Inicio")

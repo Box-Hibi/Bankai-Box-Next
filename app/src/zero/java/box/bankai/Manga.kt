@@ -64,6 +64,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
     var horizontal by rememberSaveable{mutableStateOf(prefs.getBoolean("paged",false))}
     val chosen=work
     val active=chapter
+    var official by remember(chosen,active){mutableStateOf<String?>(null)}
     val cached=remember(vm.comics,options,group,q,selected,page){
         val term=canonical(q)
         val pkg=options.firstOrNull{it.name==selected}?.pkg
@@ -110,6 +111,12 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                     ensureActive();check(safe(full)&&full.parts.isNotEmpty());detail=full
                 }else{
                     data=null
+                    val pageLink=publisherPage(chosen,active)
+                    if(pageLink!=null && chosen.source.contains(".mangaplus:")){
+                        official=pageLink
+                        prefs.edit().putString("read:"+chosen.id,active.id).putLong("seen:"+chosen.id,System.currentTimeMillis()).apply()
+                        return@LaunchedEffect
+                    }
                     val part=withTimeout(36000){withContext(Dispatchers.IO){
                         val p=checkNotNull(vm.library(ext))
                         try{p.pages(active)}catch(t:Exception){
@@ -136,7 +143,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
             val list=remember(results,q,chosen){
                 val grouped=results.groupBy{it.source}.values
                 val mixed=(0 until (grouped.maxOfOrNull{it.size}?:0)).flatMap{index->grouped.mapNotNull{it.getOrNull(index)}}
-                mixed.sortedWith(compareByDescending<Work>{q.isNotBlank()&&canonical(it.title)==canonical(q)}.thenByDescending{prefs.getLong("seen:"+it.id,0)}.thenByDescending{it.reference=="indexed"}).distinctBy{canonical(it.title)}
+                mixed.sortedWith(compareByDescending<Work>{q.isNotBlank()&&canonical(it.title)==canonical(q)}.thenByDescending{prefs.getLong("seen:"+it.id,0)}.thenByDescending{it.reference=="indexed"}.thenByDescending{it.source.contains(".mangaplus:")}).distinctBy{canonical(it.title)}
             }
             if(problem)TextButton({retry++},edge){Text("Sin resultados · Volver a buscar")}
             key(group,q,selected,page){
@@ -163,10 +170,13 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
             Row(edge.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 IconButton({previous()}){Icon(Icons.Rounded.ArrowBack,"Volver al catálogo")}
                 Text(active?.title?:chosen.title,Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Bold)
-                if(active!=null)TextButton({horizontal=!horizontal;prefs.edit().putBoolean("paged",horizontal).apply()}){Text(if(horizontal)"Vertical" else "Páginas")}
+                if(active!=null && official==null)TextButton({horizontal=!horizontal;prefs.edit().putBoolean("paged",horizontal).apply()}){Text(if(horizontal)"Vertical" else "Páginas")}
             }
             if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
-            if(problem)TextButton({retry++},edge){Text("No se pudo cargar · Reintentar")}
+            if(problem && official==null)TextButton({retry++},edge){Text("No se pudo cargar · Reintentar")}
+            if(active!=null && official==null)publisherPage(chosen,active)?.let{link->
+                TextButton({official=link},edge){Text("Abrir visor oficial")}
+            }
             if(active==null){
                 val book=detail?:chosen
                 val saved=prefs.getString("read:"+book.id,null)?.takeIf{key->book.parts.any{it.id==key}}
@@ -199,6 +209,9 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                         }
                     }
                 }
+            }else if(official!=null){
+                val next=detail?.following(active)
+                PublisherViewer(official.orEmpty(),if(next==null)null else ({chapter=next}))
             }else if(!loading && !problem)data?.let{part->
                 key(part.id,horizontal){
                     val k="page:"+chosen.id+":"+part.id
