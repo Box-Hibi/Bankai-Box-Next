@@ -12,7 +12,7 @@ private val marks=Regex("\\p{M}+")
 private val separators=Regex("[^\\p{L}\\p{N}]+")
 fun canonical(s:String)=Normalizer.normalize(s.lowercase(),Normalizer.Form.NFKD).replace(marks,"").replace(separators," ").trim()
 fun baseName(s:String)=canonical(s).replace(Regex("""(?: (?:espanol latino|latino|castellano|sub esp|sub espanol|doblaje latino|audio latino|subtitulado|1080p|hd))+$"""),"")
-fun safe(w:Work)=w.tags.none{it.lowercase() in setOf("hentai","adult","adultos","18+","ecchi","nsfw","erotica","smut","r18")}
+fun safe(w:Work)=!Regex("""(?i)\b(hentai|nsfw|pornograf[ií]a|er[oó]tica|smut|sexo expl[ií]cito|18\s*\+|lujuria prohibida)""").containsMatchIn(w.title+" "+w.tags.joinToString(" ")) && w.tags.none{it.lowercase() in setOf("hentai","adult","adultos","18+","ecchi","nsfw","erotica","smut","r18")}
 fun Work.asShow()=Show(id,title,cover.ifBlank{banner},if(type=="movie")"Película" else type.uppercase(),0,parts.size,score,tags.joinToString("|"),"",baseName(title))
 val languageNames=listOf("Castellano","Latino","Original")
 fun langOf(text:String)=when(languageCode(text)){"es-ES"->0;"es-419"->1;"ja"->2;else->-1}

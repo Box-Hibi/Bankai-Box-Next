@@ -8,8 +8,8 @@ async function supa(query){
 async function feed(kind){
  let all=[]
  for(let offset=0;offset<1800;offset+=300){
-  const rows=await supa("kind=eq."+kind+"&select=id,source,title,cover:entry->>cover,type:entry->>type,tags:entry->tags,details:entry->>details,stamp:updated_at&order=updated_at.desc,id.asc&limit=300&offset="+offset)
-  all.push(...rows.map(x=>({...x,cover:x.cover||"",banner:"",summary:"",type:x.type||kind,tags:x.tags||[],details:x.details||"",parts:[]})))
+  const rows=await supa("kind=eq."+kind+"&select=id,source,title,first:entry->parts->0->>id,author:entry->>author,cover:entry->>cover,type:entry->>type,tags:entry->tags,details:entry->>details,stamp:updated_at&order=updated_at.desc,id.asc&limit=300&offset="+offset)
+  all.push(...rows.map(x=>({...x,reference:x.first?"indexed":"",cover:x.cover||"",banner:"",summary:"",type:(x.author==="iCiyuan"||["soy el gran inmortal","evolución infinita: reencarnado como un árbol"].includes(x.title.toLowerCase()))?"manhua":x.type||kind,tags:x.tags||[],details:x.details||"",parts:[]})))
   if(rows.length<300)break
  }
  return all
@@ -17,7 +17,7 @@ async function feed(kind){
 async function route(path,env,ctx){
  const match=path.match(/^\/v3\/(anime|book|work\/[0-9a-f]{64})$/)
  if(!match)return new Response(null,{status:404})
- const id=match[1],key="v3:"+id
+ const id=match[1],key="v3.2:"+id
  try{
   const stale=await env.INDEX.get(key,"json")
   if(stale&&Date.now()-stale.at<1800000)return Response.json(stale.rows)
@@ -37,7 +37,7 @@ export default {
   if(u.pathname.startsWith("/v3/")&&!u.search){
    const hit=await caches.default.match(req)
    if(hit)return hit
-   const result=await route(u.pathname,env,ctx)
+   const result=await route(u.pathname,env,ctx) 
    if(result.headers.has("cache-control"))ctx.waitUntil(caches.default.put(req,result.clone()))
    return result
   }

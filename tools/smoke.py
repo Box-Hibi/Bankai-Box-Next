@@ -2,6 +2,17 @@ import subprocess as sp, time, re, xml.etree.ElementTree as ET
 pkg="com.boxhibi.bankai.next.preview"
 def adb(*args):
     return sp.check_output(["adb","shell",*map(str,args)],timeout=30,text=True).strip()
+def shot(name):
+    import pathlib,base64,shutil
+    dest=pathlib.Path("screens")
+    dest.mkdir(exist_ok=True)
+    raw=sp.check_output(["adb","exec-out","screencap","-p"],timeout=20)
+    (dest/(name+".png")).write_bytes(raw)
+    if shutil.which("convert"):
+        preview=sp.run(["convert","png:-","-resize","320x","-quality","72","jpeg:-"],input=raw,capture_output=True)
+        if preview.returncode==0:
+            for i in range(0,len(preview.stdout),1500):
+                print("Preview-"+name+" "+base64.b64encode(preview.stdout[i:i+1500]).decode())
 def pid(s=""):
     try:return adb("pidof",pkg+s)
     except sp.CalledProcessError:return ""
@@ -32,6 +43,7 @@ try:
     ui=pid()
     assert ui,"Cierre al abrir"
     print("Inicio OK",ui,flush=True)
+    shot("Inicio")
     tap("Buscar")
     tap("Buscar anime")
     adb("input","text","Naruto")
@@ -45,6 +57,7 @@ try:
         if any("Episodios ·" in t for t,_ in uirows):break
         time.sleep(3)
     print("Ficha Bankai", [t[:35] for t,_ in screen() if t][:22],flush=True)
+    shot("Anime")
     tap("Guardar en mi lista")
     tap("Volver")
     tap("Mi lista")
@@ -54,24 +67,32 @@ try:
     assert any("Biblioteca manga" in t for t,_ in screen())
     time.sleep(6)
     print("Lector manga", [t[:28] for t,_ in screen() if t][:22],flush=True)
-    tap("Colecciones")
-    tap("MANGA Plus by SHUEISHA")
+    shot("Lectura")
+    tap("Buscar en todas las colecciones")
+    adb("input","text","Piece")
+    time.sleep(3)
+    adb("input","keyevent","KEYCODE_BACK")
+    time.sleep(2)
     for _ in range(5):
         rows=screen()
         if any(t.upper()=="ONE PIECE" for t,_ in rows):break
         time.sleep(2)
+    print("Obras",[t[:30] for t,_ in rows if t][:26])
     if any(t.upper()=="ONE PIECE" for t,_ in rows):
         tap("ONE PIECE")
-        for _ in range(6):
-            if any(t=="Empezar a leer" for t,_ in screen()):
+        for _ in range(9):
+            rows=screen()
+            if any(t=="Empezar a leer" for t,_ in rows):
                 tap("Empezar a leer")
-                for _ in range(10):
+                for _ in range(14):
                     time.sleep(2)
                     if "Imagen cargada" in adb("logcat -d -s BankaiReader:I"):break
                 print("capítulo abierto", "Imagen cargada" in adb("logcat -d -s BankaiReader:I"),flush=True)
                 break
             time.sleep(2)
+        print("Estado lector",[t[:40] for t,_ in screen() if t][:15])
     tap("Ajustes")
+    shot("Ajustes")
     tap("Inicio")
     tap("Mi lista")
     tap("Favoritos")

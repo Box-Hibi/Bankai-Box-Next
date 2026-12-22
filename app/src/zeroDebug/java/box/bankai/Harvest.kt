@@ -30,7 +30,10 @@ class Harvest:Activity(){
       }
       save()
       val ranked=rows.values.sortedBy{if(baseName(it.title) in setOf("naruto","one piece","solo leveling"))0 else 1}
-      for(w in ranked.take(5)){
+      val day=(System.currentTimeMillis()/43200000L).toInt()
+      val start=(day*6)%ranked.size.coerceAtLeast(1)
+      val rotated=ranked.drop(start)+ranked.take(start)
+      for(w in (ranked.take(4)+rotated.take(6)).distinctBy{it.id}){
        ensureActive()
        val full=runCatching{p.details(w)}.getOrNull()?:continue
        if(safe(full)&&full.parts.isNotEmpty())rows[w.id]=full else rows.remove(w.id)

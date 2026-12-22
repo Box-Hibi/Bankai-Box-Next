@@ -31,10 +31,10 @@ import kotlinx.coroutines.*
 private fun category(w:Work):String{
     val tags=w.tags.joinToString(" ").lowercase()
     return when{
-        w.type=="manhua" || "manhua" in tags ->"Manhua"
+        w.type=="manhua" || "manhua" in tags || w.author=="iCiyuan" || canonical(w.title) in setOf("soy el gran inmortal","evolucion infinita reencarnado como un arbol") ->"Manhua"
         w.type=="manhwa" || "manhwa" in tags ->"Manhwa"
         w.source.contains(".webtoons:") || "webtoon" in tags ->"Webtoon"
-        w.type=="manga" || w.source.contains(".mangaplus:") || w.source.contains(".inmanga:")->"Manga"
+        w.type=="manga" || w.source.contains(".mangaplus:")->"Manga"
         else->"Cómic"
     }
 }
@@ -63,7 +63,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
     var horizontal by rememberSaveable{mutableStateOf(prefs.getBoolean("paged",false))}
     val chosen=work
     val active=chapter
-    val cached=remember(vm.comics,group,q,selected,page){
+    val cached=remember(vm.comics,options,group,q,selected,page){
         val term=canonical(q)
         val pkg=options.firstOrNull{it.name==selected}?.pkg
         if(page>1)emptyList() else vm.comics.filter{it.inGroup(group) && (pkg==null || it.source.startsWith("ext:"+pkg+":")) && (term.isEmpty() || canonical(it.title).contains(term))}
@@ -104,8 +104,8 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                 val ext=options.first{chosen.source.startsWith("ext:"+it.pkg+":")}
                 if(active==null){
                     detail=null
-                    val remote=if(retry==0)withTimeoutOrNull(2000){vm.cloudDetail(chosen)} else null
-                    val full=remote?:withTimeout(30000){withContext(Dispatchers.IO){checkNotNull(vm.library(ext)).details(chosen)}}
+                    val remote=if(retry==0 && chosen.reference=="indexed")withTimeoutOrNull(5000){vm.cloudDetail(chosen)} else null
+                    val full=remote?:withTimeout(25000){withContext(Dispatchers.IO){checkNotNull(vm.library(ext)).details(chosen)}}
                     ensureActive();check(safe(full)&&full.parts.isNotEmpty());detail=full
                 }else{
                     data=null
@@ -132,7 +132,11 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                 Pills(listOf("Todas")+options.map{it.name},selected){selected=it;page=1}
             }
             if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
-            val list=remember(results){results.distinctBy{canonical(it.title)}.sortedByDescending{prefs.getLong("seen:"+it.id,0)}}
+            val list=remember(results,q,chosen){
+                val grouped=results.groupBy{it.source}.values
+                val mixed=(0 until (grouped.maxOfOrNull{it.size}?:0)).flatMap{index->grouped.mapNotNull{it.getOrNull(index)}}
+                mixed.sortedWith(compareByDescending<Work>{q.isNotBlank()&&canonical(it.title)==canonical(q)}.thenByDescending{prefs.getLong("seen:"+it.id,0)}.thenByDescending{it.reference=="indexed"}).distinctBy{canonical(it.title)}
+            }
             if(problem)TextButton({retry++},edge){Text("Sin resultados · Volver a buscar")}
             key(group,q,selected,page){
                 LazyVerticalGrid(GridCells.Fixed(3),contentPadding=PaddingValues(14.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(18.dp)){
@@ -165,7 +169,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
             if(active==null){
                 val book=detail?:chosen
                 val saved=prefs.getString("read:"+book.id,"")
-                val other=results.filter{canonical(it.title)==canonical(chosen.title)&&it.id!=chosen.id}
+                val other=(results+vm.comics).filter{canonical(it.title)==canonical(chosen.title)&&it.id!=chosen.id}.distinctBy{it.id}
                 LazyColumn(contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                     item{
                         Row(horizontalArrangement=Arrangement.spacedBy(14.dp)){
@@ -179,7 +183,11 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                         }
                         val start=book.parts.firstOrNull{it.id==saved}?:book.parts.firstOrNull()
                         if(start!=null)Button({chapter=start},Modifier.fillMaxWidth().padding(top=12.dp),shape=shape){Text(if(saved==null)"Empezar a leer" else "Continuar lectura")}
-                        if(other.isNotEmpty())TextButton({detail=null;work=other.first()}){Text("Probar otra edición")}
+                        if(other.isNotEmpty()){
+                            val editions=(results+vm.comics+chosen).filter{canonical(it.title)==canonical(chosen.title)}.distinctBy{it.id}
+                            val next=editions[(editions.indexOfFirst{it.id==chosen.id}+1)%editions.size]
+                            TextButton({detail=null;work=next;retry=0}){Text("Probar otra edición · "+editions.size+" disponibles")}
+                        }
                         if(book.parts.size>12)OutlinedTextField(chapterFilter,{chapterFilter=it.take(60)},Modifier.fillMaxWidth(),shape=shape,placeholder={Text("Ir a un capítulo")},singleLine=true)
                         Text("Capítulos · "+book.parts.size,Modifier.padding(vertical=10.dp),fontWeight=FontWeight.Bold)
                     }
@@ -197,7 +205,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                     val scroll=rememberLazyListState(pos)
                     val pager=androidx.compose.foundation.pager.rememberPagerState(initialPage=pos){part.pages.size}
                     val current=if(horizontal)pager.currentPage else scroll.firstVisibleItemIndex.coerceAtMost(part.pages.lastIndex)
-                    val next=detail?.parts?.let{all->all.getOrNull(all.indexOfFirst{it.id==active.id}+1)}
+                    val next=detail?.following(active)
                     LaunchedEffect(current){
                         prefs.edit().putString("read:"+chosen.id,active.id).putLong("seen:"+chosen.id,System.currentTimeMillis()).putInt(k,current).apply()
                         if(vm.canWarm())for(url in part.pages.drop(current+1).take(2)){
@@ -211,7 +219,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                     @Composable fun sheet(url:String){
                         var refresh by remember(url){mutableIntStateOf(0)}
                         key(refresh){
-                            val model=remember(url){chosen.readerImage(vm,url,part)}
+                            val model=remember(url){chosen.readerImage(vm,url,part)} 
                             coil.compose.SubcomposeAsyncImage(model,"Página de lectura",Modifier.fillMaxWidth().heightIn(min=110.dp),
                                 contentScale=if(horizontal)ContentScale.Fit else ContentScale.FillWidth,
                                 loading={Box(Modifier.height(160.dp),contentAlignment=Alignment.Center){CircularProgressIndicator()}},

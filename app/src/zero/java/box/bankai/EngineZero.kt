@@ -125,7 +125,18 @@ class EngineZero(val app:Application):AndroidViewModel(app){
         }
     }
     fun clearHistory(){history.edit().clear().apply();progress=emptyList()}
-    suspend fun find(q:String,g:String,k:String,status:String,year:String,limit:Int)=withContext(Dispatchers.IO){atlas?.find(q,g,k,status,year,limit).orEmpty()}
+    suspend fun find(q:String,g:String,k:String,status:String,year:String,limit:Int):List<Show>{
+        val extra=videoIndex
+        return withContext(Dispatchers.IO){
+            val rows=atlas?.find(q,g,k,status,year,limit).orEmpty()
+            if(q.isBlank() || listOf(g,k,status,year).any{it.isNotBlank()})return@withContext rows
+            val pattern=canonical(q)
+            val more=extra.filter{canonical(it.title).contains(pattern)}.take(40).map{w->
+                (atlas?.match(w)?:w.asShow()).also{link(it,w)}
+            }
+            (rows+more).distinctBy{it.id}.sortedByDescending{canonical(it.title)==pattern}.take(limit)
+        }
+    }
     private suspend fun <T> attempt(ms:Long=12000,block:suspend()->T):T?=try{
         withTimeoutOrNull(ms){withContext(Dispatchers.IO){block()}}
     }catch(e:CancellationException){throw e}catch(_:Exception){null}
@@ -215,6 +226,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
     }
     fun reload(){
         val current=++generation
+        if(videoIndex.isNotEmpty())viewModelScope.launch{pull("book");pull("anime")}
         entries.filter{it.name in listOf("Jkanime","MonosChinos","AnimeLatinoHD","SoloLatino","Katanime")}.forEach{e->
             viewModelScope.launch{
                 val p=slots.withPermit{attempt{connect(e).firstOrNull()}}?:return@launch
