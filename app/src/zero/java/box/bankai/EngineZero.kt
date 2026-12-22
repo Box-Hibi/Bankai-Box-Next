@@ -315,10 +315,11 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                 }
             }
             try{
-                for(batch in ranked.chunked(3)){
-                    if(!deep && choices.size>=2 && choices.any{langOf(it.title)==language || (language==1 && it.source.contains("latino"))})break
-                    batch.map{ext->launch{
-                        val hits=attempt(20000){
+                val lanes=Semaphore(3)
+                ranked.map{ext->launch{
+                    lanes.withPermit{
+                        if(!deep && (video!=null || warmed.keys.any{it.startsWith(s.id+"|")}))return@withPermit
+                        val hits=attempt(11000){
                             val p=connect(ext).firstOrNull()?:return@attempt emptyList<Work>()
                             val local=candidates.filter{it.source==p.id}
                             val found=if(!deep && local.isNotEmpty())local else {
@@ -334,14 +335,12 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                         }.orEmpty()
                         for(w in hits){
                             val p=clients[w.source]?:continue
-                            if(!deep && choices.any{it.id==w.id})continue
-                            val full=attempt(18000){p.details(w)}?:continue
+                            val full=attempt(12000){p.details(w)}?:continue
                             ensureActive()
                             publish(full)
                         }
-                    }}.joinAll()
-                    if(!deep && choices.size>=2 && choices.any{langOf(it.title)==language || (language==1 && clients[it.source]?.ext?.name in listOf("AnimeLatinoHD","SoloLatino"))})break
-                }
+                    }
+                }}.joinAll()
                 val copy=choices.take(5)
                 if(copy.isNotEmpty())attempt{cache.writeJson(copy)}
             }finally{if(isActive)looking=false}
@@ -391,15 +390,15 @@ class EngineZero(val app:Application):AndroidViewModel(app){
     }
     private suspend fun resolveLive(s:Show,e:Episode,lang:Int,skip:Set<String>):SourceVideo?=withTimeoutOrNull(35000){
         val output=Channel<SourceVideo?>(Channel.UNLIMITED)
-        val tried=mutableSetOf<String>()
+        val tried=java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Work,Boolean>())
         val running=mutableListOf<Job>()
         var pendingCount=0
         try{
             while(isActive){
-                val more=choices.filter{it.id !in tried && it.parts.any{p->episodeKey(p)==episodeKey(e.part)}}.toMutableList()
+                val more=choices.filter{it !in tried && it.parts.any{p->episodeKey(p)==episodeKey(e.part)}}.toMutableList()
                 if(tried.isEmpty() && more.none{it.id==e.work.id})more.add(e.work)
                 if(more.isNotEmpty() && pendingCount<2){
-                    tried.addAll(more.map{it.id})
+                    tried.addAll(more)
                     pendingCount++
                     running+=launch{output.trySend(resolve(s,e,lang,skip,more))}
                 }
@@ -427,7 +426,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                 pending?.second?.cancel();pending=null
                 val cached=warmed.remove(id)?.takeIf{System.currentTimeMillis()-it.first<240000}?.second
                 val item=if(cached!=null && cached.identity !in rejected)cached else resolveLive(s,e,lang,rejected.toSet())
-                if(item==null){playError="No hay enlace reproducible en las ediciones consultadas. Prueba otra edición o amplía la búsqueda.";return@launch}
+                if(item==null){android.util.Log.i("BankaiPlayback","Ediciones consultadas: "+choices.size);playError="No hay enlace reproducible en las ediciones consultadas. Prueba otra edición o amplía la búsqueda.";return@launch}
                 if(download){
                     if(item.data.video.substringBefore('?').endsWith(".m3u8") || item.data.video.contains(".mpd"))issue="Este video solo permite reproducción en línea."
                     else {
