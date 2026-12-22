@@ -42,6 +42,8 @@ private class UncaughtExceptionInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response =
         try {
             chain.proceed(chain.request())
+        } catch(e:LinkageError){
+            throw IOException("Extensión incompatible",e)
         } catch (e: RuntimeException) {
             throw IOException("No se pudo consultar la fuente", e)
         }

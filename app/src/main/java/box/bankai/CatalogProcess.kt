@@ -88,6 +88,41 @@ class CatalogProcess:ContentProvider(){
         if(q.op=="connect")return all.map{Entry(it.sourceId,it.name,it.lang,it.hasLatest)}
         val p=all.first{it.sourceId==q.id}
         return when(q.op){
+            "image"->{
+                val provider=p.book as? eu.kanade.tachiyomi.source.online.HttpSource ?: error("Sin lector HTTP")
+                val url=checked(q.text).toString()
+                val dest=File(app.cacheDir,"page-"+hash(q.pkg+"|"+q.text))
+                if(!dest.isFile){
+                    val temp=File.createTempFile("reading-",".tmp",app.cacheDir)
+                    try{
+                        provider.getImage(eu.kanade.tachiyomi.source.model.Page(imageUrl=url)).use{response->
+                            check(response.isSuccessful)
+                            response.body.byteStream().use{input->
+                                temp.outputStream().buffered().use{out->
+                                    val buf=ByteArray(32768)
+                                    var total=0
+                                    while(true){
+                                        val n=input.read(buf)
+                                        if(n<0)break
+                                        total+=n;check(total<=16000000);out.write(buf,0,n)
+                                    }
+                                }
+                            }
+                        }
+                        val bounds=android.graphics.BitmapFactory.Options().apply{inJustDecodeBounds=true}
+                        android.graphics.BitmapFactory.decodeFile(temp.path,bounds)
+                        require(bounds.outWidth>0 && bounds.outHeight>0)
+                        check(temp.renameTo(dest)||dest.exists())
+                        val files=app.cacheDir.listFiles().orEmpty().filter{it.name.startsWith("page-")}
+                        var size=files.sumOf{it.length()}
+                        for(f in files.sortedBy{it.lastModified()}){
+                            if(size<96000000)break
+                            if(f!=dest){val bytes=f.length();if(f.delete())size-=bytes}
+                        }
+                    }finally{temp.delete()}
+                }
+                true
+            }
             "list","latest"->p.list(q.text,q.index,q.op=="latest")
             "details"->p.details(requireNotNull(q.work),q.season)
             "pages"->p.pages(requireNotNull(q.part))
@@ -145,6 +180,13 @@ private suspend fun transfer(app:Application,q:Query,partial:suspend(String)->Un
         error("Respuesta incompleta")
     }catch(e:android.os.RemoteException){throw IOException("Se reinició el catálogo",e)}
     finally{file.delete()}
+}
+
+suspend fun readImageFile(app:Application,p:Provider,url:String):File{
+    val file=File(app.cacheDir,"page-"+hash(p.ext.pkg+"|"+url))
+    if(!file.isFile)transfer(app,Query(p.ext.pkg,"image",p.sourceId,url))
+    check(file.isFile)
+    return file
 }
 
 class CatalogPort private constructor(private val app:Application,private val pkg:String,private val id:Long,val latest:Boolean){

@@ -40,7 +40,8 @@ private fun category(w:Work):String{
 }
 private fun Work.inGroup(g:String)=g=="Todo" || category(this)==g || (g=="Webtoon" && (source.contains(".webtoons:") || tags.any{it.contains("webtoon",true)}))
 private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Builder(vm.app).data(url).apply{
-    part.headers.orEmpty().forEach{(h,v)->runCatching{addHeader(h,v)}}
+    if(source.contains(".inmanga:"))setHeader("Referer","https://inmanga.com/")
+    part.headers.orEmpty().forEach{(h,v)->runCatching{setHeader(h,v)}}
 }.size(vm.app.resources.displayMetrics.widthPixels.coerceIn(640,1440),4096).build()
 
 @Composable fun Manga(vm:EngineZero){
@@ -216,14 +217,34 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                         Text("Página "+(current+1)+" / "+part.pages.size,Modifier.weight(1f),color=lilac)
                         if(next!=null)TextButton({data=null;chapter=next}){Text("Siguiente capítulo")}
                     }
+                    val permits=remember{Semaphore(2)}
                     @Composable fun sheet(url:String){
                         var refresh by remember(url){mutableIntStateOf(0)}
                         key(refresh){
-                            val model=remember(url){chosen.readerImage(vm,url,part)} 
+                            var local by remember(url){mutableStateOf<java.io.File?>(null)}
+                            var fallback by remember(url){mutableStateOf(false)}
+                            var failed by remember(url){mutableStateOf(false)}
+                            LaunchedEffect(url,fallback){
+                                if(fallback)permits.withPermit{
+                                    try{
+                                        val ext=options.first{chosen.source.startsWith("ext:"+it.pkg+":")}
+                                        val p=checkNotNull(vm.library(ext))
+                                        local=withContext(Dispatchers.IO){readImageFile(vm.app,p,url)}
+                                    }catch(t:Exception){ensureActive();failed=true}
+                                }
+                            }
+                            val model=remember(url,local){chosen.readerImage(vm,url,part).newBuilder().data(local?:url).build()}
                             coil.compose.SubcomposeAsyncImage(model,"Página de lectura",Modifier.fillMaxWidth().heightIn(min=110.dp),
                                 contentScale=if(horizontal)ContentScale.Fit else ContentScale.FillWidth,
                                 loading={Box(Modifier.height(160.dp),contentAlignment=Alignment.Center){CircularProgressIndicator()}},
-                                error={TextButton({refresh++}){Text("Reintentar página")}},
+                                error={
+                                    if(failed||local!=null)TextButton({refresh++}){Text("Reintentar página")}
+                                    else Box(Modifier.height(240.dp),contentAlignment=Alignment.Center){CircularProgressIndicator()}
+                                },
+                                onError={state->
+                                    android.util.Log.w("BankaiReader","Imagen no disponible "+state.result.throwable.javaClass.simpleName+" "+(Regex("""\b[45]\d\d\b""").find(state.result.throwable.message.orEmpty())?.value?:""))
+                                    fallback=true
+                                },
                                 onSuccess={android.util.Log.i("BankaiReader","Imagen cargada")})
                         }
                     }

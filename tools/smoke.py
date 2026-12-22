@@ -101,6 +101,29 @@ try:
                 break
             time.sleep(2)
         print("Estado lector",[t[:40] for t,_ in screen() if t][:15])
+    print("Diagnóstico de imágenes",adb("logcat -d -s BankaiReader:I").splitlines()[:4])
+    if any(t=="Volver al catálogo" for t,_ in screen()):
+        for _ in range(2):
+            if any(t=="Volver al catálogo" for t,_ in screen()):tap("Volver al catálogo")
+        if any(t=="Piece" for t,_ in screen()):
+            tap("Piece")
+            adb("input","keyevent","KEYCODE_MOVE_END")
+            for _ in range(5):adb("input","keyevent","KEYCODE_DEL")
+            adb("input","text","Dandadan")
+            adb("input","keyevent","KEYCODE_BACK")
+            time.sleep(4)
+            hits=[b for t,b in screen() if t.lower()=="dandadan" and int(re.findall(r"\d+",b)[1])>320]
+            if hits:
+                a,c,d,e=map(int,re.findall(r"\d+",hits[0]))
+                adb("input","tap",(a+d)//2,(c+e)//2)
+                for _ in range(5):
+                    time.sleep(2)
+                    if any(t=="Empezar a leer" for t,_ in screen()):
+                        before=adb("logcat -d -s BankaiReader:I").count("Imagen cargada")
+                        tap("Empezar a leer")
+                        time.sleep(12)
+                        print("Segunda lectura",adb("logcat -d -s BankaiReader:I").count("Imagen cargada")>before)
+                        break
     tap("Ajustes")
     shot("Ajustes")
     tap("Inicio")

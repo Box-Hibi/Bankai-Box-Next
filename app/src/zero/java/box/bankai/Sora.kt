@@ -40,11 +40,11 @@ class MainActivity:ComponentActivity(){
     val engine by viewModels<EngineZero>()
     override fun onCreate(state:Bundle?){
         super.onCreate(state)
-        enableEdgeToEdge()
+        enableEdgeToEdge(statusBarStyle=SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),navigationBarStyle=SystemBarStyle.dark(android.graphics.Color.rgb(15,14,21)))
         coil.Coil.setImageLoader(coil.ImageLoader.Builder(applicationContext).okHttpClient(mediaClient).build())
         setContent{
             MaterialTheme(colorScheme=darkColorScheme(background=ink,surface=slate,primary=mint,secondary=lilac,secondaryContainer=Color(0xff4f345e),onSecondaryContainer=Color.White,onPrimary=ink,onSurface=Color.White,onBackground=Color.White)){
-                Sora(engine)
+                CompositionLocalProvider(LocalContentColor provides Color.White){Sora(engine)}
             }
         }
     }
@@ -134,7 +134,7 @@ fun Rail(vm:EngineZero,name:String,rows:List<Show>){
 
 @Composable
 fun Discover(vm:EngineZero){
-    val picks=vm.rails.values.firstOrNull().orEmpty().take(7).ifEmpty{vm.live.take(7)}
+    val picks=vm.rails.values.firstOrNull().orEmpty().filter{it.status!="Próximamente"}.take(7).ifEmpty{vm.live.take(7)}
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=32.dp)){
         if(picks.isNotEmpty())item{
             val pages=rememberPagerState{picks.size}
@@ -142,7 +142,7 @@ fun Discover(vm:EngineZero){
                 val pick=picks[i]
                 Box(Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp*.50f).coerceIn(315f,475f).dp).clip(RoundedCornerShape(28.dp)).clickable{vm.open(pick)}){
                     Poster(pick,Modifier.matchParentSize())
-                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(ink.copy(.30f),Color.Transparent,ink.copy(.58f),ink))))
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(ink.copy(.30f),ink.copy(.05f),ink.copy(.80f),ink))))
                     Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically){
                         Text("DESTACADO  /  0"+(i+1),Modifier.clip(CircleShape).background(ink.copy(.78f)).padding(12.dp,7.dp),fontSize=10.sp,letterSpacing=1.1.sp,fontWeight=FontWeight.Bold)
                         Spacer(Modifier.weight(1f))
