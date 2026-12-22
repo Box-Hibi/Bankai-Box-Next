@@ -186,16 +186,29 @@ class EngineZero(val app:Application):AndroidViewModel(app){
     private suspend fun cloud(path:String)=attempt(12500){
         json.fromJson(fetch(api+path),Array<Work>::class.java).filter{it.id.matches(Regex("[a-f0-9]{64}")) && it.source.startsWith("ext:") && safe(it)}
     }.orEmpty()
-    suspend fun cloudDetail(w:Work)=cloud("work/"+w.id).firstOrNull{it.id==w.id && it.source==w.source && it.parts.isNotEmpty()}
+    var confirmed by mutableStateOf(listOf<Show>())
+    var immersive by mutableStateOf(false)
+    var genreToken by mutableStateOf(0)
+    fun browseGenre(g:String){if(focus!=null)back();filter=g;genreToken++;page=1}
+    private val profiles=android.util.LruCache<String,Pair<Long,Work>>(12)
+    suspend fun cloudDetail(w:Work):Work?{
+        profiles.get(w.id)?.let{if(System.currentTimeMillis()-it.first<900000)return it.second}
+        return cloud("work/"+w.id).firstOrNull{it.id==w.id && it.source==w.source && it.parts.isNotEmpty()}?.also{profiles.put(w.id,System.currentTimeMillis() to it)}
+    }
     private suspend fun pull(kind:String){
         val f=File(app.filesDir,"bankai-"+kind+".json")
         suspend fun use(rows:List<Work>){
             if(rows.isEmpty())return
-            if(kind=="book"){comics=rows;return}
+            if(kind=="book"){comics=rows.filter{w->libraries.any{w.source.startsWith("ext:"+it.pkg+":")}};return}
             videoIndex=rows
-            val mix=rows.groupBy{it.source}.values.take(14)
+            val mix=rows.sortedByDescending{it.reference=="indexed"}.groupBy{it.source}.values.take(14)
             val top=(0..5).flatMap{i->mix.mapNotNull{it.getOrNull(i)}}
-            live=cards(top).distinctBy{it.id}
+            val indexed=cards(rows.filter{it.reference=="indexed"}).distinctBy{it.id}
+            confirmed=indexed
+            live=(indexed+cards(top)).distinctBy{it.id}.sortedByDescending{it.year>=2021}
+            if(canWarm())viewModelScope.launch{
+                for(w in rows.filter{it.reference=="indexed"}.take(3))cloudDetail(w)
+            }
             fresh=cards(top.take(30)).distinctBy{it.id}
             dubs=cards(rows.filter{it.source.contains("latino")||langOf(it.title)==1}).distinctBy{it.id}
         }
@@ -304,28 +317,29 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                     choices=(choices.filterNot{it.id==w.id}+w).sortedBy{audioRank(it.title,language)}
                 }
             }
+            candidates.forEach(::publish)
             val old=attempt{if(cache.length() in 1L..4000000L && System.currentTimeMillis()-cache.lastModified()<21600000)cache.readJson<Array<Work>>().toList() else emptyList()}.orEmpty()
             if(!deep){
                 old.forEach(::publish)
                 if(old.isEmpty() && candidates.isNotEmpty()){
-                    candidates.take(3).map{w->launch{
+                    candidates.sortedByDescending{it.reference=="indexed"}.take(3).forEach{w->launch{
                         val cached=withTimeoutOrNull(2300){cloudDetail(w)}
                         if(cached!=null)publish(cached)
-                    }}.joinAll()
+                    }}
                 }
             }
             try{
                 val lanes=Semaphore(3)
                 ranked.map{ext->launch{
                     lanes.withPermit{
-                        if(!deep && (video!=null || warmed.keys.any{it.startsWith(s.id+"|")}))return@withPermit
+                        if(!deep && (choices.isNotEmpty() && choices.any{langOf(it.title)==language} || video!=null || warmed.keys.any{it.startsWith(s.id+"|")}))return@withPermit
                         val hits=attempt(11000){
                             val p=connect(ext).firstOrNull()?:return@attempt emptyList<Work>()
                             val local=candidates.filter{it.source==p.id}
                             val found=if(!deep && local.isNotEmpty())local else {
                                 val terms=listOf(s.title.substringBefore(" (").take(80),s.aliases.split('|').firstOrNull{it.length>3 && it!=canonical(s.title) && it.first().isLetter() && it.first().code<128}.orEmpty())
                                 var rows=emptyList<Work>()
-                                for(term in terms.filter{it.isNotBlank()}.distinct().take(if(deep)2 else 1)){
+                                for(term in terms.filter{it.isNotBlank()}.distinct().take(if(deep)2 else 2)){
                                     rows=p.list(term,1).works.filter{safe(it) && baseName(it.title) in names}
                                     if(rows.isNotEmpty())break
                                 }
@@ -348,6 +362,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
     }
     fun back(){
         if(video!=null){video=null;return}
+        if(opening){starting?.cancel();opening=false;return}
         starting?.cancel();opening=false
         if(focus!=null){pending?.second?.cancel();pending=null;route?.cancel();focus=null;choices=emptyList();looking=false}
         else {page=0;filter=""}

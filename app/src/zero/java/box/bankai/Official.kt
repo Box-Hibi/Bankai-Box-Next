@@ -12,14 +12,13 @@ fun publisherPage(w:Work,p:Part):String?{
     val path=p.pageList.removePrefix("#")
     return when {
         w.source.contains(".mangaplus:") && path.matches(Regex("/viewer/[0-9]+")) -> "https://mangaplus.shueisha.co.jp"+path
-        w.source.contains(".webtoons:") && path.startsWith("/es/") && "/viewer?" in path -> "https://www.webtoons.com"+path
         w.source.contains(".mangatoon:") && path.startsWith("/es/watch/") -> "https://mangatoon.mobi"+path
         else->null
     }
 }
 
 @android.annotation.SuppressLint("SetJavaScriptEnabled")
-@Composable fun PublisherViewer(link:String,next:(()->Unit)?){
+@Composable fun PublisherViewer(link:String,controls:Boolean,next:(()->Unit)?){
     val opener=LocalUriHandler.current
     val host=android.net.Uri.parse(link).host?:return
     var error by remember(link){mutableStateOf(false)}
@@ -28,7 +27,7 @@ fun publisherPage(w:Work,p:Part):String?{
     var view by remember(link,attempt){mutableStateOf<WebView?>(null)}
     DisposableEffect(link,attempt){onDispose{view?.stopLoading();view?.destroy();view=null}}
     Column(Modifier.fillMaxSize()){
-        Row(Modifier.fillMaxWidth().padding(horizontal=10.dp),horizontalArrangement=Arrangement.SpaceBetween){
+        if(controls)Row(Modifier.fillMaxWidth().padding(horizontal=10.dp),horizontalArrangement=Arrangement.SpaceBetween){
             TextButton({runCatching{opener.openUri(link)}}){Text("Abrir en navegador")}
             if(next!=null)TextButton(next){Text("Siguiente capítulo")}
         }

@@ -53,7 +53,7 @@ fun Screening(vm:EngineZero,item:SourceVideo){
     val prefer=item.language
     var current by remember{mutableStateOf(item)}
     var following by remember{mutableStateOf<SourceVideo?>(null)}
-    var external by remember{mutableIntStateOf(item.data.audios.orEmpty().indexOfFirst{langOf(it.language)==prefer})}
+    var external by remember{mutableIntStateOf(-1)}
     var controls by remember{mutableStateOf(true)}
     var buffering by remember{mutableStateOf(true)}
     var picker by remember{mutableStateOf(false)}
@@ -68,7 +68,7 @@ fun Screening(vm:EngineZero,item:SourceVideo){
                 setAudioAttributes(AudioAttributes.DEFAULT,true)
                 setHandleAudioBecomingNoisy(true)
                 trackSelectionParameters=trackSelectionParameters.buildUpon()
-                    .setPreferredAudioLanguages(*when(prefer){1->arrayOf("es-419","es-MX","es");0->arrayOf("es-ES","es");else->arrayOf("ja","jpn")})
+                    .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO,false)
                     .setPreferredTextLanguages("es","es-419")
                     .setMaxVideoSize(Int.MAX_VALUE,vm.quality.takeIf{it>0}?:Int.MAX_VALUE)
                     .build()
@@ -94,8 +94,14 @@ fun Screening(vm:EngineZero,item:SourceVideo){
         val system=WindowCompat.getInsetsController(a.window,a.window.decorView)
         system.hide(WindowInsetsCompat.Type.systemBars())
         system.systemBarsBehavior=androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        var attempted:String?=null
         val listener=object:Player.Listener{
             override fun onPlaybackStateChanged(state:Int){
+                if(state==Player.STATE_READY && external<0 && attempted!=current.identity && player.currentTracks.groups.none{it.type==C.TRACK_TYPE_AUDIO && it.isSelected} && current.data.audios.orEmpty().isNotEmpty()){
+                    attempted=current.identity
+                    external=current.data.audios.orEmpty().indexOfFirst{langOf(it.language)==current.language}.coerceAtLeast(0)
+                    start(player.currentPosition);return
+                }
                 if(state==Player.STATE_READY){vm.healthy(current);android.util.Log.i("SoraPlayer","Preparado")}
                 buffering=state==Player.STATE_BUFFERING
                 if(state==Player.STATE_ENDED){
@@ -199,7 +205,11 @@ fun Screening(vm:EngineZero,item:SourceVideo){
                     }){Text((if(g.isTrackSelected(i))"✓ " else "")+(g.getTrackFormat(i).language?:"Pista "+(i+1)))}
                 }
                 current.data.audios.orEmpty().forEachIndexed{i,t->TextButton({external=i;start(player.currentPosition);picker=false}){Text("Audio · "+t.language)}}
-                if(external>=0)TextButton({external=-1;start(player.currentPosition);picker=false}){Text("Volver al audio del video")}
+                TextButton({
+                    player.trackSelectionParameters=player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_AUDIO).setTrackTypeDisabled(C.TRACK_TYPE_AUDIO,false).build()
+                    if(external>=0){external=-1;start(player.currentPosition)}
+                    picker=false
+                }){Text("Audio predeterminado")}
                 TextButton({player.trackSelectionParameters=player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT,!player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)).build();picker=false}){Text("Activar o desactivar subtítulos")}
                 if(current.identity!="local")TextButton({picker=false;vm.fail(item,current)}){Text("Probar otro servidor")}
             }

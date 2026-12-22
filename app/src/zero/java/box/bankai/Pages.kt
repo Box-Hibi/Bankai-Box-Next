@@ -42,7 +42,7 @@ fun Details(vm:EngineZero,s:Show){
     LaunchedEffect(s.id,resume?.part?.id,vm.language,vm.preload,vm.wifi,vm.opening){
         val target=resume?:return@LaunchedEffect
         if(vm.opening || !vm.canWarm())return@LaunchedEffect
-        delay(750)
+        delay(300)
         vm.prime(s,target)
     }
     Row(edge.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -60,18 +60,19 @@ fun Details(vm:EngineZero,s:Show){
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Text(s.title,fontSize=21.sp,lineHeight=24.sp,fontWeight=FontWeight.Bold,maxLines=4,overflow=TextOverflow.Ellipsis)
                     Note(s.label)
-                    if(s.tags.isNotBlank())Text(s.tags.replace("|"," · "),color=mint,fontSize=13.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
+                    if(episodes.isNotEmpty())Text("Episodios · "+episodes.size,color=mint,fontWeight=FontWeight.Bold)
                 }
             }}
         }
         item{
+            if(s.tags.isNotBlank())Pills(s.tags.split('|').map{it.trim()}.filter{it.isNotEmpty()},""){vm.browseGenre(it)}
             val desc=works.firstOrNull{it.summary.isNotBlank()}?.summary
             var expanded by remember{mutableStateOf(false)}
             if(desc!=null)Text(desc,edge.padding(top=15.dp).clickable{expanded=!expanded},color=muted,fontSize=14.sp,maxLines=if(expanded)100 else 3,overflow=TextOverflow.Ellipsis)
-            Heading("Audio")
+            Spacer(Modifier.height(10.dp))
             Pills(listOf("Latino","Original","Castellano"),languageNames[vm.language]){vm.language=languageNames.indexOf(it)}
             Column(edge,verticalArrangement=Arrangement.spacedBy(8.dp)){
-                if(episodes.isNotEmpty())Note("Preferencia guardada por serie · Según disponibilidad")
+                if(episodes.isEmpty() && vm.looking)Note("Buscando episodios…")
                 if(resume!=null)Button({vm.play(s,resume)},Modifier.fillMaxWidth().height(52.dp),shape=shape,enabled=!vm.opening){
                     Icon(Icons.Rounded.PlayArrow,null)
                     Text(if(record==null)"Reproducir" else "Continuar · "+resume.part.title,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -80,7 +81,7 @@ fun Details(vm:EngineZero,s:Show){
                 if(vm.opening)Text("Preparando video…",color=mint)
                 if(vm.playError.isNotBlank())Text(vm.playError,color=Color(0xffffb495))
                 if(!vm.looking && episodes.isEmpty())Note("Ficha de catálogo sin episodios confirmados en las fuentes consultadas.")
-                if(!vm.looking)TextButton({vm.open(s,true)}){Text("Buscar más ediciones")}
+                if(!vm.looking && (episodes.isEmpty() || vm.playError.isNotBlank()))TextButton({vm.open(s,true)}){Text("Buscar más ediciones")}
                 if(episodes.isNotEmpty()){
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Text("Episodios · "+episodes.size,Modifier.weight(1f),fontSize=19.sp,fontWeight=FontWeight.Bold)
