@@ -1,8 +1,46 @@
+const base="https://aqvpmfxqcswgpqdokuqa.supabase.co/rest/v1/bankai_index"
+const headers={apikey:"sb_publishable_o_ZY8G5oS8zjOYGGJZoT6g_qTLtFmnC"}
+async function supa(query){
+ const r=await fetch(base+"?"+query,{headers,signal:AbortSignal.timeout(7000)})
+ if(!r.ok)throw Error("catalog unavailable")
+ return await r.json()
+}
+async function feed(kind){
+ let all=[]
+ for(let offset=0;offset<1800;offset+=300){
+  const rows=await supa("kind=eq."+kind+"&select=id,source,title,cover:entry->>cover,type:entry->>type,tags:entry->tags,details:entry->>details,stamp:updated_at&order=updated_at.desc,id.asc&limit=300&offset="+offset)
+  all.push(...rows.map(x=>({...x,cover:x.cover||"",banner:"",summary:"",type:x.type||kind,tags:x.tags||[],details:x.details||"",parts:[]})))
+  if(rows.length<300)break
+ }
+ return all
+}
+async function route(path,env,ctx){
+ const match=path.match(/^\/v3\/(anime|book|work\/[0-9a-f]{64})$/)
+ if(!match)return new Response(null,{status:404})
+ const id=match[1],key="v3:"+id
+ try{
+  const stale=await env.INDEX.get(key,"json")
+  if(stale&&Date.now()-stale.at<1800000)return Response.json(stale.rows)
+  try{
+   const rows=id.startsWith("work/")?(await supa("id=eq."+id.slice(5)+"&select=entry")).map(x=>x.entry).filter(x=>x.parts?.length).map(w=>({...w,parts:w.parts.map(p=>({video:"",pages:[],subtitle:"",date:"",pageList:"",season:1,...p}))})):await feed(id)
+   if(!rows.length)return Response.json(stale?.rows||[])
+   if(!id.startsWith("work/"))ctx.waitUntil(env.INDEX.put(key,JSON.stringify({rows,at:Date.now()}),{expirationTtl:86400}))
+   return Response.json(rows,{headers:{"Cache-Control":"public, max-age=900"}})
+  }catch{if(stale)return Response.json(stale.rows);throw Error()}
+ }catch{return Response.json([],{status:503})}
+}
 export default {
  async fetch(req,env,ctx){
   const u=new URL(req.url)
   if(req.method!=="GET")return new Response(null,{status:405})
-  if(u.pathname==="/health")return Response.json({app:"Bankai Box",version:2})
+  if(u.pathname==="/health")return Response.json({app:"Bankai Box",version:3})
+  if(u.pathname.startsWith("/v3/")&&!u.search){
+   const hit=await caches.default.match(req)
+   if(hit)return hit
+   const result=await route(u.pathname,env,ctx)
+   if(result.headers.has("cache-control"))ctx.waitUntil(caches.default.put(req,result.clone()))
+   return result
+  }
   if(u.pathname!=="/v1/season"||u.search)return new Response(null,{status:404})
   const cache=caches.default
   const hit=await cache.match(req)
@@ -12,7 +50,7 @@ export default {
    const upstream=await fetch("https://api.jikan.moe/v4/seasons/now?sfw=true&limit=25",{signal:AbortSignal.timeout(3500)})
    if(!upstream.ok)throw Error()
    rows=(await upstream.json()).data.filter(s=>s.mal_id&&s.title&&!/^(Rx|R\+)/.test(s.rating||"")&&!(s.genres||[]).some(g=>[9,12].includes(g.mal_id))).map(s=>({
-     id:"mal-"+s.mal_id,title:s.title,aliases:[s.title_english,s.title_japanese].filter(Boolean).join("|"),
+     id:"mal:"+s.mal_id,title:s.title,aliases:[s.title_english,s.title_japanese].filter(Boolean).join("|"),
      art:s.images?.webp?.large_image_url||"",format:s.type==="Movie"?"Película":s.type||"TV",year:s.year||0,
      count:s.episodes||0,score:s.score||0,tags:"",status:s.airing?"En emisión":""
    }))

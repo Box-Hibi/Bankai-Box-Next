@@ -131,6 +131,31 @@ class EngineZero(val app:Application):AndroidViewModel(app){
     }catch(e:CancellationException){throw e}catch(_:Exception){null}
     var season by mutableStateOf(listOf<Show>())
     var libraries by mutableStateOf(listOf<Extension>())
+    var comics by mutableStateOf(emptyList<Work>())
+    private var videoIndex=emptyList<Work>()
+    private val api="https://bankai-catalog.boxhibi-bankai.workers.dev/v3/"
+    private suspend fun cloud(path:String)=attempt(12500){
+        json.fromJson(fetch(api+path),Array<Work>::class.java).filter{it.id.matches(Regex("[a-f0-9]{64}")) && it.source.startsWith("ext:") && safe(it)}
+    }.orEmpty()
+    suspend fun cloudDetail(w:Work)=cloud("work/"+w.id).firstOrNull{it.id==w.id && it.source==w.source && it.parts.isNotEmpty()}
+    private suspend fun pull(kind:String){
+        val f=File(app.filesDir,"bankai-"+kind+".json")
+        suspend fun use(rows:List<Work>){
+            if(rows.isEmpty())return
+            if(kind=="book"){comics=rows;return}
+            videoIndex=rows
+            val mix=rows.groupBy{it.source}.values.take(14)
+            val top=(0..5).flatMap{i->mix.mapNotNull{it.getOrNull(i)}}
+            live=cards(top).distinctBy{it.id}
+            fresh=cards(top.take(30)).distinctBy{it.id}
+            dubs=cards(rows.filter{it.source.contains("latino")||langOf(it.title)==1}).distinctBy{it.id}
+        }
+        use(attempt{f.readJson<Array<Work>>().toList()}.orEmpty())
+        if(!f.exists() || System.currentTimeMillis()-f.lastModified()>900000){
+            val remote=cloud(kind)
+            if(remote.isNotEmpty()){use(remote);attempt{f.writeJson(remote)}}
+        }
+    }
     fun canWarm()=preload && (!wifi || app.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered==false)
     private var pending:Pair<String,Deferred<SourceVideo?>>?=null
     fun prime(s:Show,e:Episode){
@@ -144,7 +169,8 @@ class EngineZero(val app:Application):AndroidViewModel(app){
     init{
         viewModelScope.launch{
             libraries=attempt{app.assets.open("directory.json").bufferedReader().use{json.fromJson(it,Array<Extension>::class.java).filter{!it.anime && !it.mixed}}}.orEmpty()
-            val f=File(app.filesDir,"season-v2.json")
+            launch{pull("book")}
+            val f=File(app.filesDir,"season-v3.json")
             season=attempt{f.readJson<Array<Show>>().toList()}.orEmpty()
             if(season.isEmpty() || System.currentTimeMillis()-f.lastModified()>3600000L){
                 val update=attempt(18000){json.fromJson(fetch("https://bankai-catalog.boxhibi-bankai.workers.dev/v1/season"),Array<Show>::class.java).take(25)}
@@ -164,7 +190,8 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                     rails=rails+(label to find("",genre,kind,status,"",20))
                 }
             }else{ready=true;issue="No se abrió el índice local. Reinicia para reintentar."}
-            reload()
+            pull("anime")
+            if(videoIndex.isEmpty())reload()
         }
         viewModelScope.launch {
             refreshDownloads()
@@ -212,7 +239,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
         language=prefs.getInt("lang:"+s.id,prefs.getInt("audio",1))
         route=viewModelScope.launch{
             val names=(listOf(baseName(s.title))+s.aliases.split('|')).filter{it.isNotBlank()}.toSet()
-            val candidates=index[s.id].orEmpty()
+            val candidates=(index[s.id].orEmpty()+withContext(Dispatchers.Default){videoIndex.filter{baseName(it.title) in names}}).distinctBy{it.id}
             val ranked=entries.sortedBy{ext->
                 if(prefs.getLong("cool:"+ext.pkg,0)>System.currentTimeMillis())return@sortedBy 9
                 if(prefs.getString("last:"+s.id+":"+language,"")==ext.pkg)return@sortedBy -1
@@ -228,14 +255,23 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                 }
             }
             val old=attempt{if(cache.length() in 1L..4000000L && System.currentTimeMillis()-cache.lastModified()<21600000)cache.readJson<Array<Work>>().toList() else emptyList()}.orEmpty()
-            if(!deep)old.forEach(::publish)
+            if(!deep){
+                old.forEach(::publish)
+                if(old.isEmpty() && candidates.isNotEmpty()){
+                    candidates.take(3).map{w->launch{
+                        val cached=withTimeoutOrNull(2300){cloudDetail(w)}
+                        if(cached!=null)publish(cached)
+                    }}.joinAll()
+                }
+            }
             try{
-                for(batch in ranked.chunked(4)){
+                for(batch in ranked.chunked(3)){
+                    if(!deep && choices.size>=2 && choices.any{langOf(it.title)==language || (language==1 && it.source.contains("latino"))})break
                     batch.map{ext->launch{
                         val hits=attempt(20000){
                             val p=connect(ext).firstOrNull()?:return@attempt emptyList<Work>()
                             val local=candidates.filter{it.source==p.id}
-                            val found=if(local.isNotEmpty())local else {
+                            val found=if(!deep && local.isNotEmpty())local else {
                                 val terms=listOf(s.title.substringBefore(" (").take(80),s.aliases.split('|').firstOrNull{it.length>3 && it!=canonical(s.title) && it.first().isLetter() && it.first().code<128}.orEmpty())
                                 var rows=emptyList<Work>()
                                 for(term in terms.filter{it.isNotBlank()}.distinct().take(if(deep)2 else 1)){
@@ -248,13 +284,13 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                         }.orEmpty()
                         for(w in hits){
                             val p=clients[w.source]?:continue
-                            if(!deep && old.any{it.id==w.id})continue
+                            if(!deep && choices.any{it.id==w.id})continue
                             val full=attempt(18000){p.details(w)}?:continue
                             ensureActive()
                             publish(full)
                         }
                     }}.joinAll()
-                    if(!deep && choices.size>=3 && choices.any{langOf(it.title)==language || (language==1 && clients[it.source]?.ext?.name in listOf("AnimeLatinoHD","SoloLatino"))})break
+                    if(!deep && choices.size>=2 && choices.any{langOf(it.title)==language || (language==1 && clients[it.source]?.ext?.name in listOf("AnimeLatinoHD","SoloLatino"))})break
                 }
                 val copy=choices.take(5)
                 if(copy.isNotEmpty())attempt{cache.writeJson(copy)}

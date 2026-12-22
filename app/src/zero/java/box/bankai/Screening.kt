@@ -168,17 +168,26 @@ fun Screening(vm:EngineZero,item:SourceVideo){
     Box(Modifier.fillMaxSize().background(Color.Black)){
         AndroidView(factory={view},modifier=Modifier.fillMaxSize())
         if(buffering)CircularProgressIndicator(Modifier.align(Alignment.Center))
-        if(controls || waiting)Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color.Black.copy(.45f)).padding(8.dp),verticalAlignment=Alignment.CenterVertically){
+        if(controls || waiting)Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Black.copy(.86f),Color.Transparent))).statusBarsPadding().padding(8.dp),verticalAlignment=Alignment.CenterVertically){
             IconButton({vm.back()}){Icon(Icons.Rounded.ArrowBack,"Cerrar video")}
-            Column(Modifier.weight(1f)){Text(current.episode.part.title,maxLines=1);Note(chosen)}
+            Column(Modifier.weight(1f)){Text(current.show.title,maxLines=1,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold);Note(current.episode.part.title+" · "+chosen)}
             IconButton({picker=true}){Icon(Icons.Rounded.Tune,"Audio y reproducción")}
             IconButton({runCatching{a.enterPictureInPictureMode(PictureInPictureParams.Builder().build())}}){Icon(Icons.Rounded.PictureInPictureAlt,"Ventana flotante")}
         }
         if(waiting)Button({vm.fail(item,current)},Modifier.align(Alignment.Center).padding(top=108.dp)){Text("Probar otro enlace")}
         if(ending>0)Button({ending=0;cancelled=true},Modifier.align(Alignment.Center)){Text("Siguiente en $ending s · Cancelar")}
-        if(picker)AlertDialog(onDismissRequest={picker=false},title={Text("Reproducción")},text={
+        if(picker)AlertDialog(onDismissRequest={picker=false},containerColor=slate,title={Text("Controles de video")},text={
             Column(Modifier.verticalScroll(rememberScrollState())){
-                Text("Pistas de audio")
+                Text("Velocidad",color=lilac)
+                var speed by remember{mutableStateOf(player.playbackParameters.speed)}
+                Pills(listOf("0.75","1.0","1.25","1.5","2.0"),speed.toString()){speed=it.toFloat();player.setPlaybackSpeed(speed)}
+                Text("Calidad máxima",color=lilac)
+                Pills(listOf("Auto","480","720","1080","2160"),if(vm.quality==0)"Auto" else vm.quality.toString()){label->
+                    vm.quality=label.toIntOrNull()?:0
+                    vm.config()
+                    player.trackSelectionParameters=player.trackSelectionParameters.buildUpon().setMaxVideoSize(Int.MAX_VALUE,vm.quality.takeIf{it>0}?:Int.MAX_VALUE).build()
+                }
+                Text("Pistas de audio",color=lilac)
                 player.currentTracks.groups.filter{it.type==C.TRACK_TYPE_AUDIO}.forEach{g->
                     for(i in 0 until g.length)if(g.isTrackSupported(i))TextButton({
                         player.trackSelectionParameters=player.trackSelectionParameters.buildUpon().setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup,i)).build()

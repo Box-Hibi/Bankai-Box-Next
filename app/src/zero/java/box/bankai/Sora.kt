@@ -1,6 +1,8 @@
 package box.bankai
 
 import android.os.Bundle
+import androidx.compose.foundation.pager.*
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.activity.*
 import androidx.activity.compose.*
 import androidx.compose.foundation.*
@@ -26,11 +28,12 @@ import androidx.compose.ui.unit.*
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 
-val mint=Color(0xff65efd2)
-val ink=Color(0xff0a101b)
-val slate=Color(0xff151f30)
-val muted=Color(0xffabb8cd)
-val shape=RoundedCornerShape(18.dp)
+val mint=Color(0xffff795f)
+val ink=Color(0xff0f0e15)
+val slate=Color(0xff201f2b)
+val muted=Color(0xffbdbbc9)
+val lilac=Color(0xffc4a5ff)
+val shape=RoundedCornerShape(16.dp)
 val edge=Modifier.padding(horizontal=18.dp)
 
 class MainActivity:ComponentActivity(){
@@ -40,7 +43,7 @@ class MainActivity:ComponentActivity(){
         enableEdgeToEdge()
         coil.Coil.setImageLoader(coil.ImageLoader.Builder(applicationContext).okHttpClient(mediaClient).build())
         setContent{
-            MaterialTheme(colorScheme=darkColorScheme(background=ink,surface=slate,primary=mint,onPrimary=ink,onSurface=Color.White,onBackground=Color.White)){
+            MaterialTheme(colorScheme=darkColorScheme(background=ink,surface=slate,primary=mint,secondary=lilac,secondaryContainer=Color(0xff4f345e),onSecondaryContainer=Color.White,onPrimary=ink,onSurface=Color.White,onBackground=Color.White)){
                 Sora(engine)
             }
         }
@@ -61,10 +64,12 @@ fun Sora(vm:EngineZero){
             if(current!=null)holder.SaveableStateProvider("detail"+current.id){Details(vm,current)}
             else{
                 if(vm.page==0)Row(edge.fillMaxWidth().height(62.dp),verticalAlignment=Alignment.CenterVertically){
-                    Image(androidx.compose.ui.res.painterResource(R.drawable.logo),null,Modifier.size(46.dp).clip(CircleShape))
-                    Text("BANKAI BOX",fontSize=17.sp,fontWeight=FontWeight.Black,letterSpacing=3.sp)
+                    Image(androidx.compose.ui.res.painterResource(R.drawable.logo),null,Modifier.size(42.dp).clip(CircleShape))
+                    Spacer(Modifier.width(8.dp))
+                    Text("BANKAI",fontSize=20.sp,fontWeight=FontWeight.Black,letterSpacing=(-.8).sp)
+                    Text(" BOX",color=mint,fontSize=20.sp,fontWeight=FontWeight.Black,letterSpacing=(-.8).sp)
                     Spacer(Modifier.weight(1f))
-                    Text(if(vm.size>0)"${vm.size} fichas" else "Iniciando",fontSize=12.sp,color=muted)
+                    Text(if(vm.size>0)"Anime" else "Iniciando",fontSize=12.sp,color=muted)
                     IconButton({vm.page=3}){Icon(Icons.Rounded.Settings,"Preferencias")}
                 }
                 Box(Modifier.weight(1f)){
@@ -78,11 +83,11 @@ fun Sora(vm:EngineZero){
                         }
                     }
                 }
-                NavigationBar(containerColor=Color(0xff101824),windowInsets=WindowInsets(0)){
+                NavigationBar(modifier=Modifier.padding(10.dp,5.dp).clip(RoundedCornerShape(26.dp)).height(69.dp),containerColor=slate,windowInsets=WindowInsets(0)){
                     val icons=listOf(Icons.Rounded.Home,Icons.Rounded.Search,Icons.Rounded.Bookmarks,Icons.Rounded.MenuBook,Icons.Rounded.Tune)
                     listOf("Inicio","Buscar","Mi lista","Manga","Ajustes").forEachIndexed{slot,label->
                         val i=listOf(0,1,2,4,3)[slot]
-                        NavigationBarItem(vm.page==i,{vm.page=i;if(i==1)vm.filter=""},{Icon(icons[slot],null)},label={Text(label,maxLines=1,fontSize=11.sp)},colors=NavigationBarItemDefaults.colors(indicatorColor=mint.copy(.14f),selectedIconColor=mint,selectedTextColor=mint))
+                        NavigationBarItem(vm.page==i,{vm.page=i;if(i==1)vm.filter=""},{Icon(icons[slot],null)},label={Text(label,maxLines=1,fontSize=11.sp)},colors=NavigationBarItemDefaults.colors(indicatorColor=mint.copy(.20f),selectedIconColor=mint,selectedTextColor=mint))
                     }
                 }
             }
@@ -92,7 +97,12 @@ fun Sora(vm:EngineZero){
 }
 
 @Composable
-fun Heading(s:String){Text(s,fontWeight=FontWeight.Bold,fontSize=21.sp,letterSpacing=(-.5).sp,modifier=edge.padding(top=22.dp,bottom=12.dp))}
+fun Heading(s:String){
+    Row(edge.padding(top=18.dp,bottom=12.dp),verticalAlignment=Alignment.CenterVertically){
+        Box(Modifier.width(4.dp).height(19.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(mint,lilac))))
+        Text(s,fontWeight=FontWeight.ExtraBold,fontSize=21.sp,letterSpacing=(-.6).sp,modifier=Modifier.padding(start=9.dp))
+    }
+}
 @Composable
 fun Note(s:String){Text(s,color=muted,fontSize=13.sp,lineHeight=19.sp)}
 @Composable
@@ -124,23 +134,29 @@ fun Rail(vm:EngineZero,name:String,rows:List<Show>){
 
 @Composable
 fun Discover(vm:EngineZero){
-    val picks=vm.rails.values.firstOrNull().orEmpty()
-    var n by rememberSaveable{mutableIntStateOf(0)}
-    val pick=picks.getOrNull(n) ?: vm.live.firstOrNull()
+    val picks=vm.rails.values.firstOrNull().orEmpty().take(7).ifEmpty{vm.live.take(7)}
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=32.dp)){
-        if(pick!=null)item{
-            Box(edge.fillMaxWidth().height(356.dp).clip(RoundedCornerShape(28.dp)).clickable{vm.open(pick)}){
-                Poster(pick,Modifier.matchParentSize())
-                Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(ink.copy(.07f),ink.copy(.15f),ink.copy(.98f)))))
-                Text("BANKAI BOX",Modifier.padding(16.dp).clip(CircleShape).background(ink.copy(.83f)).padding(12.dp,7.dp),color=mint,fontSize=10.sp,letterSpacing=1.5.sp,fontWeight=FontWeight.Bold)
-                Column(Modifier.align(Alignment.BottomStart).padding(20.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
-                    Text(pick.title,fontSize=29.sp,lineHeight=31.sp,fontWeight=FontWeight.Black,maxLines=3,overflow=TextOverflow.Ellipsis)
-                    Note(pick.label)
-                    Row(verticalAlignment=Alignment.CenterVertically){
-                        Button({vm.open(pick)}){Icon(Icons.Rounded.PlayArrow,null);Text("Ver episodios")}
+        if(picks.isNotEmpty())item{
+            val pages=rememberPagerState{picks.size}
+            HorizontalPager(state=pages,contentPadding=PaddingValues(horizontal=14.dp),pageSpacing=10.dp){i->
+                val pick=picks[i]
+                Box(Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp*.50f).coerceIn(315f,475f).dp).clip(RoundedCornerShape(28.dp)).clickable{vm.open(pick)}){
+                    Poster(pick,Modifier.matchParentSize())
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(ink.copy(.30f),Color.Transparent,ink.copy(.58f),ink))))
+                    Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically){
+                        Text("DESTACADO  /  0"+(i+1),Modifier.clip(CircleShape).background(ink.copy(.78f)).padding(12.dp,7.dp),fontSize=10.sp,letterSpacing=1.1.sp,fontWeight=FontWeight.Bold)
                         Spacer(Modifier.weight(1f))
-                        IconButton({vm.favorite(pick)}){Icon(if(vm.fav.any{it.id==pick.id})Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,"Favorito")}
-                        IconButton({n=(n+1)%picks.size.coerceAtLeast(1)}){Icon(Icons.Rounded.ChevronRight,"Siguiente portada")}
+                        IconButton({vm.favorite(pick)},Modifier.background(ink.copy(.6f),CircleShape)){Icon(if(vm.fav.any{it.id==pick.id})Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,"Favorito",tint=mint)}
+                    }
+                    Column(Modifier.align(Alignment.BottomStart).padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                        Text(pick.tags.split('|').filter{it.isNotEmpty()}.take(3).joinToString("   /   ").uppercase(),color=lilac,fontSize=11.sp,fontWeight=FontWeight.Bold,maxLines=1)
+                        Text(pick.title,fontSize=30.sp,lineHeight=32.sp,letterSpacing=(-1).sp,fontWeight=FontWeight.Black,maxLines=3,overflow=TextOverflow.Ellipsis)
+                        Text(pick.label,fontSize=12.sp,color=Color.White)
+                        Row(verticalAlignment=Alignment.CenterVertically){
+                            Button({vm.open(pick)},shape=shape){Icon(Icons.Rounded.PlayArrow,null);Text("Ver episodios",fontWeight=FontWeight.Bold)}
+                            Spacer(Modifier.weight(1f))
+                            repeat(picks.size){dot->Box(Modifier.padding(2.dp).width(if(i==dot)16.dp else 5.dp).height(5.dp).clip(CircleShape).background(if(i==dot)mint else Color.White.copy(.45f)))}
+                        }
                     }
                 }
             }
@@ -167,8 +183,8 @@ fun Discover(vm:EngineZero){
             }
         }
         item{Rail(vm,"Temporada actual",vm.season)}
-        item{Rail(vm,"Catálogo de las fuentes",vm.live)}
-        item{Rail(vm,"Para buscar en latino",vm.dubs)}
+        item{Rail(vm,"Para descubrir",vm.live)}
+        item{Rail(vm,"Selección latina",vm.dubs)}
         item{Rail(vm,"Recién actualizados",vm.fresh)}
         vm.rails.forEach{(label,rows)->item{Rail(vm,label,rows)}}
     }
@@ -196,7 +212,7 @@ fun Search(vm:EngineZero){
         rows=vm.find(q,vm.filter,kind,status,year,limit)
     }
     Column{
-        Heading("Explorar")
+        Heading("Explorar anime")
         OutlinedTextField(q,{q=it.take(120)},modifier=edge.fillMaxWidth(),shape=shape,placeholder={Text("Buscar anime")},singleLine=true,leadingIcon={Icon(Icons.Rounded.Search,null)},trailingIcon={IconButton({filters=!filters}){Icon(Icons.Rounded.Tune,"Filtros")}})
         Pills(listOf("Todo")+vm.genres,vm.filter.ifBlank{"Todo"}){vm.filter=if(it=="Todo")"" else it}
         if(filters)Column(Modifier.heightIn(max=160.dp).verticalScroll(rememberScrollState())){

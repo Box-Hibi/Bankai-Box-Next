@@ -54,6 +54,23 @@ try:
     assert any("Biblioteca manga" in t for t,_ in screen())
     time.sleep(6)
     print("Lector manga", [t[:28] for t,_ in screen() if t][:22],flush=True)
+    tap("Colecciones")
+    tap("MANGA Plus by SHUEISHA")
+    for _ in range(5):
+        rows=screen()
+        if any(t.upper()=="ONE PIECE" for t,_ in rows):break
+        time.sleep(2)
+    if any(t.upper()=="ONE PIECE" for t,_ in rows):
+        tap("ONE PIECE")
+        for _ in range(6):
+            if any(t=="Empezar a leer" for t,_ in screen()):
+                tap("Empezar a leer")
+                for _ in range(10):
+                    time.sleep(2)
+                    if "Imagen cargada" in adb("logcat -d -s BankaiReader:I"):break
+                print("capítulo abierto", "Imagen cargada" in adb("logcat -d -s BankaiReader:I"),flush=True)
+                break
+            time.sleep(2)
     tap("Ajustes")
     tap("Inicio")
     tap("Mi lista")

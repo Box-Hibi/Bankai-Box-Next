@@ -47,29 +47,32 @@ fun Details(vm:EngineZero,s:Show){
     }
     Row(edge.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         IconButton({vm.back()}){Icon(Icons.Rounded.ArrowBack,"Volver")}
-        Text("Ficha",Modifier.weight(1f),fontWeight=FontWeight.Bold)
+        Text("Anime",Modifier.weight(1f),fontWeight=FontWeight.Bold)
         IconButton({vm.favorite(s)}){Icon(if(vm.fav.any{it.id==s.id})Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,"Guardar en mi lista",tint=mint)}
     }
     LazyColumn(contentPadding=PaddingValues(bottom=30.dp)){
         item{
-            Row(edge.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(16.dp),verticalAlignment=Alignment.CenterVertically){
-                Poster(s,Modifier.width(119.dp).height(176.dp))
+            Box(edge.fillMaxWidth().clip(RoundedCornerShape(24.dp))){
+            Poster(s,Modifier.fillMaxWidth().height(204.dp))
+            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(ink.copy(.4f),ink.copy(.94f),ink))))
+            Row(Modifier.fillMaxWidth().align(Alignment.Center).padding(12.dp),horizontalArrangement=Arrangement.spacedBy(15.dp),verticalAlignment=Alignment.CenterVertically){
+                Poster(s,Modifier.width(112.dp).height(173.dp))
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Text(s.title,fontSize=21.sp,lineHeight=24.sp,fontWeight=FontWeight.Bold,maxLines=4,overflow=TextOverflow.Ellipsis)
                     Note(s.label)
                     if(s.tags.isNotBlank())Text(s.tags.replace("|"," · "),color=mint,fontSize=13.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
                 }
-            }
+            }}
         }
         item{
             val desc=works.firstOrNull{it.summary.isNotBlank()}?.summary
             var expanded by remember{mutableStateOf(false)}
             if(desc!=null)Text(desc,edge.padding(top=15.dp).clickable{expanded=!expanded},color=muted,fontSize=14.sp,maxLines=if(expanded)100 else 3,overflow=TextOverflow.Ellipsis)
-            Heading("Idioma de reproducción")
+            Heading("Audio")
             Pills(listOf("Latino","Original","Castellano"),languageNames[vm.language]){vm.language=languageNames.indexOf(it)}
             Column(edge,verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Note("Se prioriza el idioma elegido. Las pistas disponibles dependen del episodio.")
-                if(resume!=null)Button({vm.play(s,resume)},Modifier.fillMaxWidth(),enabled=!vm.opening){
+                if(episodes.isNotEmpty())Note("Preferencia guardada por serie · Según disponibilidad")
+                if(resume!=null)Button({vm.play(s,resume)},Modifier.fillMaxWidth().height(52.dp),shape=shape,enabled=!vm.opening){
                     Icon(Icons.Rounded.PlayArrow,null)
                     Text(if(record==null)"Reproducir" else "Continuar · "+resume.part.title,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
@@ -87,7 +90,7 @@ fun Details(vm:EngineZero,s:Show){
                 }
             }
         }
-        items(rows){ep->
+        items(rows){ep-> 
             Row(edge.fillMaxWidth().padding(vertical=5.dp).clip(shape).background(slate).clickable(enabled=!vm.opening){vm.play(s,ep)}.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
                 Icon(Icons.Rounded.PlayCircle,"Reproducir episodio",tint=mint,modifier=Modifier.size(34.dp))
                 Column(Modifier.weight(1f).padding(horizontal=12.dp)){
@@ -105,6 +108,7 @@ fun Library(vm:EngineZero){
     var tab by rememberSaveable{mutableStateOf("Favoritos")}
     Column{
         Heading("Mi lista")
+        Text(vm.fav.size.toString()+" favoritos   ·   "+vm.progress.count{!it.done}+" en progreso   ·   "+vm.saved.size+" descargas",edge,fontSize=12.sp,color=lilac)
         Pills(listOf("Favoritos","Historial","Descargas"),tab){tab=it}
         if(tab=="Descargas"){
             Text("En cola · "+vm.downloads,edge,color=mint)
@@ -129,7 +133,12 @@ fun Preferences(vm:EngineZero){
     val uri=androidx.compose.ui.platform.LocalUriHandler.current
     var clear by remember{mutableStateOf(false)}
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())){
-        Heading("Preferencias")
+        Heading("Ajustes")
+        Row(edge.fillMaxWidth().clip(shape).background(Brush.horizontalGradient(listOf(Color(0xff39233b),slate))).padding(14.dp),verticalAlignment=Alignment.CenterVertically){
+            Image(androidx.compose.ui.res.painterResource(R.drawable.logo),null,Modifier.size(54.dp))
+            Column(Modifier.padding(start=12.dp)){Text("Bankai Box",fontWeight=FontWeight.Black,fontSize=20.sp);Note("Anime y lectura · "+vm.size+" fichas")}
+        }
+        Heading("Reproducción")
         Text("Idioma inicial",edge)
         Pills(languageNames,languageNames[vm.defaultLanguage]){vm.defaultLanguage=languageNames.indexOf(it);vm.config()}
         Text("Calidad máxima",edge)
@@ -154,7 +163,7 @@ fun Preferences(vm:EngineZero){
                 TextButton({importFile.launch(arrayOf("application/json","text/plain"))}){Text("Restaurar")}
             }
             TextButton({clear=true}){Text("Borrar historial")}
-            Note("Bankai Box 2.0 · Temporada vía Jikan / AniList / Bangumi · Índice adaptado de Anime Offline Database 2026-27, manami-project. ODbL 1.0 y DbCL 1.0. Las fichas no garantizan videos disponibles.")
+            Note("Bankai Box 3.0 · Temporada vía Jikan / AniList / Bangumi · Índice adaptado de Anime Offline Database 2026-27, manami-project. ODbL 1.0 y DbCL 1.0. Las fichas no garantizan videos disponibles.")
             TextButton({uri.openUri("https://github.com/Box-Hibi/Bankai-Box-Next")}){Text("Código, datos y créditos")}
             TextButton({uri.openUri("https://opendatacommons.org/licenses/odbl/1-0/")}){Text("Licencia de los datos")}
         }

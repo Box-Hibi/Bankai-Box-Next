@@ -10,18 +10,45 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import coil.imageLoader
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.*
 
+private fun category(w:Work):String{
+    val tags=w.tags.joinToString(" ").lowercase()
+    return when{
+        w.type=="manhua" || "manhua" in tags ->"Manhua"
+        w.type=="manhwa" || "manhwa" in tags ->"Manhwa"
+        w.source.contains(".webtoons:") || "webtoon" in tags ->"Webtoon"
+        w.type=="manga" || w.source.contains(".mangaplus:") || w.source.contains(".inmanga:")->"Manga"
+        else->"Cómic"
+    }
+}
+private fun Work.inGroup(g:String)=g=="Todo" || category(this)==g || (g=="Webtoon" && (source.contains(".webtoons:") || tags.any{it.contains("webtoon",true)}))
+private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Builder(vm.app).data(url).apply{
+    part.headers.orEmpty().forEach{(h,v)->runCatching{addHeader(h,v)}}
+}.size(vm.app.resources.displayMetrics.widthPixels.coerceIn(640,1440),4096).build()
+
 @Composable fun Manga(vm:EngineZero){
     val prefs=vm.prefs
     val options=vm.libraries
-    var selected by rememberSaveable{mutableStateOf(prefs.getString("book","").orEmpty())}
-    val source=options.firstOrNull{it.name==selected}?:options.firstOrNull()
     var q by rememberSaveable{mutableStateOf("")}
+    var group by rememberSaveable{mutableStateOf("Todo")}
+    var selected by rememberSaveable{mutableStateOf("Todas")}
     var page by rememberSaveable{mutableIntStateOf(1)}
     var results by remember{mutableStateOf(emptyList<Work>())}
     var work by remember{mutableStateOf<Work?>(null)}
@@ -31,80 +58,169 @@ import kotlinx.coroutines.*
     var loading by remember{mutableStateOf(false)}
     var problem by remember{mutableStateOf(false)}
     var retry by remember{mutableIntStateOf(0)}
-    fun previous(){if(chapter!=null){chapter=null;data=null}else{work=null;detail=null}}
-    BackHandler(work!=null){previous()}
-    LaunchedEffect(source,q,page,work,chapter,retry){
-        val ext=source?:return@LaunchedEffect
-        val w=work
-        val c=chapter
+    var filters by rememberSaveable{mutableStateOf(false)}
+    var chapterFilter by rememberSaveable{mutableStateOf("")}
+    var horizontal by rememberSaveable{mutableStateOf(prefs.getBoolean("paged",false))}
+    val chosen=work
+    val active=chapter
+    val cached=remember(vm.comics,group,q,selected,page){
+        val term=canonical(q)
+        val pkg=options.firstOrNull{it.name==selected}?.pkg
+        if(page>1)emptyList() else vm.comics.filter{it.inGroup(group) && (pkg==null || it.source.startsWith("ext:"+pkg+":")) && (term.isEmpty() || canonical(it.title).contains(term))}
+    }
+    fun previous(){if(chapter!=null){chapter=null;data=null}else{work=null;detail=null;chapterFilter=""}}
+    BackHandler(chosen!=null){previous()}
+    LaunchedEffect(options,q,group,selected,page,retry,chosen,active,if(chosen==null)cached.size else 0){
+        if(options.isEmpty())return@LaunchedEffect
         problem=false;loading=true
-        if(w==null)results=emptyList() else if(c==null)detail=null else data=null
         try{
-            if(w==null)delay(430)
-            val p=vm.library(ext)?:error("Fuente")
-            withTimeout(32000){
-                if(w==null){
-                    val list=withContext(Dispatchers.IO){p.list(q.trim(),page).works.filter(::safe)}
-                    ensureActive();results=list
-                }else if(c==null){
-                    val full=withContext(Dispatchers.IO){p.details(w)}
-                    ensureActive();check(safe(full));detail=full
+            if(chosen==null){
+                results=cached
+                delay(380)
+                if(cached.size>=10 && q.isBlank() && retry==0)return@LaunchedEffect
+                val pool=options.filter{selected=="Todas" || it.name==selected}.sortedBy{
+                    when(group){
+                        "Manhua"->if(it.name in listOf("MangaToon (Limited)","Ragnarok Scanlation","Olympus Scanlation","Webcomics"))0 else 1
+                        "Manhwa"->if(it.name in listOf("Olympus Scanlation","Ragnarok Scanlation","MHScans","Webtoons.com"))0 else 1
+                        "Webtoon"->if(it.name=="Webtoons.com")0 else 1
+                        else->0
+                    }
+                }
+                val slots=Semaphore(2)
+                coroutineScope{
+                    for(ext in pool.take(if(q.isBlank())4 else 8))launch{
+                        val incoming=slots.withPermit{
+                            try{
+                                val p=vm.library(ext)?:return@launch
+                                withTimeout(12500){withContext(Dispatchers.IO){p.list(q.trim(),page).works.filter{safe(it)&&it.inGroup(group)}}}
+                            }catch(e:Exception){ensureActive();emptyList()}
+                        }
+                        ensureActive()
+                        results=(results+incoming).distinctBy{it.id}
+                    }
+                }
+                problem=results.isEmpty()
+            }else{
+                val ext=options.first{chosen.source.startsWith("ext:"+it.pkg+":")}
+                if(active==null){
+                    detail=null
+                    val remote=if(retry==0)withTimeoutOrNull(2000){vm.cloudDetail(chosen)} else null
+                    val full=remote?:withTimeout(30000){withContext(Dispatchers.IO){checkNotNull(vm.library(ext)).details(chosen)}}
+                    ensureActive();check(safe(full)&&full.parts.isNotEmpty());detail=full
                 }else{
-                    val part=withContext(Dispatchers.IO){p.pages(c)}
+                    data=null
+                    val part=withTimeout(36000){withContext(Dispatchers.IO){
+                        val p=checkNotNull(vm.library(ext))
+                        try{p.pages(active)}catch(t:Exception){
+                            ensureActive()
+                            val updated=p.details(chosen)
+                            check(safe(updated))
+                            p.pages(updated.parts.first{it.id==active.id || (active.number!=null && active.number==it.number)})
+                        }
+                    }}
                     ensureActive();check(part.pages.isNotEmpty());data=part
                 }
             }
         }catch(e:Exception){ensureActive();problem=true}finally{if(isActive)loading=false}
     }
     Column(Modifier.fillMaxSize()){
-        if(work==null){
+        if(chosen==null){
             Heading("Biblioteca manga")
-            Pills(options.map{it.name},source?.name.orEmpty()){selected=it;prefs.edit().putString("book",it).apply();page=1;q=""}
-            OutlinedTextField(q,{q=it.take(90);page=1},edge.fillMaxWidth(),placeholder={Text("Buscar manga")},singleLine=true,shape=shape)
-            Row(edge.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                TextButton({page--},enabled=page>1){Text("Anterior")}
-                TextButton({page=1},enabled=page>1){Text("Página "+page)}
-                TextButton({page++},enabled=results.isNotEmpty()&&!loading){Text("Siguiente")}
+            OutlinedTextField(q,{q=it.take(90);page=1},edge.fillMaxWidth(),placeholder={Text("Buscar en todas las colecciones",fontSize=13.sp)},singleLine=true,shape=shape,leadingIcon={Icon(Icons.Rounded.Search,null)},trailingIcon={IconButton({filters=!filters}){Icon(Icons.Rounded.Tune,"Colecciones")}})
+            Pills(listOf("Todo","Manga","Manhwa","Manhua","Webtoon","Cómic"),group){group=it;page=1}
+            if(filters){
+                Pills(listOf("Todas")+options.map{it.name},selected){selected=it;page=1}
             }
-        }else Row(edge.fillMaxWidth()){
-            TextButton({previous()}){Text("Volver")}
-            Text(chapter?.title?:work!!.title,Modifier.weight(1f).padding(12.dp),maxLines=2)
-        }
-        if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
-        if(problem)TextButton({retry++},edge){Text("Fuente sin respuesta · Reintentar")}
-        else if(!loading && source!=null){
-            if(work==null){
-                if(results.isEmpty())Text("Sin resultados. Prueba otra fuente.",edge)
-                key(source,q,page){
-                    LazyVerticalGrid(GridCells.Adaptive(135.dp),contentPadding=PaddingValues(16.dp),horizontalArrangement=Arrangement.spacedBy(14.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
-                        tiles(results){book->
-                            Column(Modifier.clickable{work=book}){
-                                Poster(book.asShow(),Modifier.fillMaxWidth().aspectRatio(.72f))
-                                Text(book.title,maxLines=2)
+            if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
+            val list=remember(results){results.distinctBy{canonical(it.title)}.sortedByDescending{prefs.getLong("seen:"+it.id,0)}}
+            if(problem)TextButton({retry++},edge){Text("Sin resultados · Volver a buscar")}
+            key(group,q,selected,page){
+                LazyVerticalGrid(GridCells.Fixed(3),contentPadding=PaddingValues(14.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(18.dp)){
+                    tiles(list){book->
+                        Column(Modifier.clickable{work=book;retry=0}){
+                            Box{
+                                Poster(book.asShow(),Modifier.fillMaxWidth().aspectRatio(.67f))
+                                Text(if(prefs.contains("read:"+book.id))"Continuar" else category(book),Modifier.align(Alignment.BottomStart).padding(6.dp).background(ink.copy(.92f),CircleShape).padding(8.dp,4.dp),fontSize=10.sp,color=lilac,fontWeight=FontWeight.Bold)
                             }
+                            Text(book.title,Modifier.padding(top=6.dp),maxLines=2,fontSize=13.sp,lineHeight=16.sp,fontWeight=FontWeight.SemiBold,overflow=TextOverflow.Ellipsis)
+                        }
+                    }
+                    item(span={androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan)}){
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
+                            TextButton({page--},enabled=page>1){Text("Anterior")}
+                            TextButton({page=1}){Text("Página "+page)}
+                            TextButton({page++},enabled=!loading&&list.isNotEmpty()){Text("Siguiente")}
                         }
                     }
                 }
-            }else if(chapter==null){
-                detail?.let{book->
-                    val saved=prefs.getString("read:"+book.id,"")
-                    LazyColumn(contentPadding=PaddingValues(16.dp)){
-                        item{Note(book.summary.take(480));Text("Capítulos · "+book.parts.size,Modifier.padding(vertical=12.dp))}
-                        book.parts.firstOrNull{it.id==saved}?.let{last->item{Button({chapter=last}){Text("Continuar · "+last.title)}}}
-                        items(book.parts){ch->TextButton({chapter=ch},Modifier.fillMaxWidth()){Text(ch.title)}}
+            }
+        }else{
+            Row(edge.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                IconButton({previous()}){Icon(Icons.Rounded.ArrowBack,"Volver al catálogo")}
+                Text(active?.title?:chosen.title,Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Bold)
+                if(active!=null)TextButton({horizontal=!horizontal;prefs.edit().putBoolean("paged",horizontal).apply()}){Text(if(horizontal)"Vertical" else "Páginas")}
+            }
+            if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(problem)TextButton({retry++},edge){Text("No se pudo cargar · Reintentar")}
+            if(active==null){
+                val book=detail?:chosen
+                val saved=prefs.getString("read:"+book.id,"")
+                val other=results.filter{canonical(it.title)==canonical(chosen.title)&&it.id!=chosen.id}
+                LazyColumn(contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    item{
+                        Row(horizontalArrangement=Arrangement.spacedBy(14.dp)){
+                            Poster(book.asShow(),Modifier.size(109.dp,160.dp))
+                            Column(Modifier.weight(1f)){
+                                Text(category(book).uppercase(),color=lilac,fontSize=12.sp,fontWeight=FontWeight.Bold)
+                                Text(book.title,fontWeight=FontWeight.Black,fontSize=20.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
+                                Note(book.author.orEmpty())
+                                Note(book.summary.take(110))
+                            }
+                        }
+                        val start=book.parts.firstOrNull{it.id==saved}?:book.parts.firstOrNull()
+                        if(start!=null)Button({chapter=start},Modifier.fillMaxWidth().padding(top=12.dp),shape=shape){Text(if(saved==null)"Empezar a leer" else "Continuar lectura")}
+                        if(other.isNotEmpty())TextButton({detail=null;work=other.first()}){Text("Probar otra edición")}
+                        if(book.parts.size>12)OutlinedTextField(chapterFilter,{chapterFilter=it.take(60)},Modifier.fillMaxWidth(),shape=shape,placeholder={Text("Ir a un capítulo")},singleLine=true)
+                        Text("Capítulos · "+book.parts.size,Modifier.padding(vertical=10.dp),fontWeight=FontWeight.Bold)
+                    }
+                    items(book.parts.filter{chapterFilter.isBlank()||it.title.contains(chapterFilter,true)}){ch->
+                        Row(Modifier.fillMaxWidth().background(slate,shape).clickable{chapter=ch}.padding(16.dp),verticalAlignment=Alignment.CenterVertically){
+                            Text(ch.title,Modifier.weight(1f),maxLines=2)
+                            Icon(if(saved==ch.id)Icons.Rounded.Bookmark else Icons.Rounded.ChevronRight,null,tint=lilac)
+                        }
                     }
                 }
-            }else data?.let{part->
-                val bookId=work?.id?:return@let
-                val k="page:"+bookId+":"+part.id
-                val scroll=rememberLazyListState(prefs.getInt(k,0).coerceIn(part.pages.indices))
-                LaunchedEffect(scroll){snapshotFlow{scroll.firstVisibleItemIndex}.collect{prefs.edit().putString("read:"+bookId,part.id).putInt(k,it).apply()}}
-                Text("Página "+(scroll.firstVisibleItemIndex+1)+" de "+part.pages.size,edge)
-                LazyColumn(state=scroll){
-                    items(part.pages){url->
-                        val model=remember(url){ImageRequest.Builder(vm.app).data(url).apply{part.headers.orEmpty().forEach{(h,v)->runCatching{addHeader(h,v)}}}.build()}
-                        AsyncImage(model,"Página",Modifier.fillMaxWidth().heightIn(min=100.dp),contentScale=ContentScale.FillWidth,error=androidx.compose.ui.res.painterResource(R.drawable.logo))
+            }else if(!loading && !problem)data?.let{part->
+                key(part.id,horizontal){
+                    val k="page:"+chosen.id+":"+part.id
+                    val pos=prefs.getInt(k,0).coerceIn(part.pages.indices)
+                    val scroll=rememberLazyListState(pos)
+                    val pager=androidx.compose.foundation.pager.rememberPagerState(initialPage=pos){part.pages.size}
+                    val current=if(horizontal)pager.currentPage else scroll.firstVisibleItemIndex.coerceAtMost(part.pages.lastIndex)
+                    val next=detail?.parts?.let{all->all.getOrNull(all.indexOfFirst{it.id==active.id}+1)}
+                    LaunchedEffect(current){
+                        prefs.edit().putString("read:"+chosen.id,active.id).putLong("seen:"+chosen.id,System.currentTimeMillis()).putInt(k,current).apply()
+                        if(vm.canWarm())for(url in part.pages.drop(current+1).take(2)){
+                            vm.app.imageLoader.execute(chosen.readerImage(vm,url,part))
+                        }
                     }
+                    Row(edge.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                        Text("Página "+(current+1)+" / "+part.pages.size,Modifier.weight(1f),color=lilac)
+                        if(next!=null)TextButton({data=null;chapter=next}){Text("Siguiente capítulo")}
+                    }
+                    @Composable fun sheet(url:String){
+                        var refresh by remember(url){mutableIntStateOf(0)}
+                        key(refresh){
+                            val model=remember(url){chosen.readerImage(vm,url,part)}
+                            coil.compose.SubcomposeAsyncImage(model,"Página de lectura",Modifier.fillMaxWidth().heightIn(min=110.dp),
+                                contentScale=if(horizontal)ContentScale.Fit else ContentScale.FillWidth,
+                                loading={Box(Modifier.height(160.dp),contentAlignment=Alignment.Center){CircularProgressIndicator()}},
+                                error={TextButton({refresh++}){Text("Reintentar página")}},
+                                onSuccess={android.util.Log.i("BankaiReader","Imagen cargada")})
+                        }
+                    }
+                    if(horizontal)androidx.compose.foundation.pager.HorizontalPager(state=pager,modifier=Modifier.fillMaxSize()){sheet(part.pages[it])}
+                    else LazyColumn(state=scroll){items(part.pages){url->sheet(url)}}
                 }
             }
         }
