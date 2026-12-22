@@ -1,0 +1,114 @@
+name: Prueba de lectura Android
+on:
+  push:
+    branches: [lector-editor]
+    paths-ignore: ['cloud/**','app/src/zeroDebug/**','tools/collect.py','tools/publish.py','.github/workflows/index.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Comprobar catálogo de temporada
+        run: |
+          node --check cloud/worker.mjs
+          curl --max-time 12 -fsS https://bankai-catalog.boxhibi-bankai.workers.dev/health || echo "::warning::Catálogo remoto sin respuesta"
+          curl --max-time 15 -fsS https://bankai-catalog.boxhibi-bankai.workers.dev/v1/season | python3 -c 'import sys,json;print("Temporada",len(json.load(sys.stdin)))' || echo "::warning::Temporada no disponible"
+          for kind in anime book; do
+            curl --max-time 15 -fsS https://bankai-catalog.boxhibi-bankai.workers.dev/v3/$kind | python3 -c 'import sys,json;print("Índice remoto",len(json.load(sys.stdin)))' || echo "::warning::Sin datos remotos"
+          done
+      - name: Generar índice sin conexión
+        run: python3 tools/catalog.py
+      - name: Verificar los módulos
+        shell: python
+        run: |
+          import hashlib,json,urllib.request
+          rows=json.load(open("app/src/main/assets/anime.json"))
+          assert len({r["pkg"] for r in rows})==13
+          for r in rows:
+              assert r["warning"]=="SAFE" and r["anime"] and r["url"].startswith("https://raw.githubusercontent.com/yuzono/anime-repo/")
+              try:
+                  data=urllib.request.urlopen(r["url"],timeout=15).read(8000001)
+              except OSError as err:
+                  print("::warning::Módulo no disponible",r["name"],err)
+                  continue
+              assert hashlib.sha256(data).hexdigest()==r["digest"]
+              print("Módulo verificado",r["name"])
+      - name: Elegir edición
+        id: edition
+        env:
+          READY: "false"
+        run: |
+          if [[ "$READY" == true ]]; then echo "trial=false" >> "$GITHUB_OUTPUT"
+          else echo "trial=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Validar y compilar Bankai Box
+        run: gradle --no-daemon -PbankaiTrial=${{ steps.edition.outputs.trial }} :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+      - name: Resumen de pruebas
+        shell: python
+        run: |
+          import glob,xml.etree.ElementTree as ET
+          suites=[ET.parse(path).getroot() for path in glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")]
+          assert suites
+          print("Resultados Bankai", {k:sum(int(s.get(k,0)) for s in suites) for k in ["tests","skipped","errors","failures"]})
+      - name: Firmar y verificar
+        id: release
+        if: github.repository == 'Box-Hibi/Bankai-Box-Next' && github.ref == 'refs/heads/lector-editor' && github.actor == 'Box-Hibi' && github.triggering_actor == 'Box-Hibi'
+        env:
+          BANKAI_TRIAL: ${{ steps.edition.outputs.trial }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export BANKAI_KEYSTORE="$RUNNER_TEMP/bankai.p12"
+          trap 'rm -f "$BANKAI_KEYSTORE"' EXIT
+          if [[ "$BANKAI_TRIAL" == true ]]; then
+            echo "::warning::Edición de prueba aislada, sin firma persistente"
+            export BANKAI_KEY_ALIAS=trial
+            BANKAI_STORE_PASSWORD=$(openssl rand -hex 32)
+            export BANKAI_STORE_PASSWORD BANKAI_KEY_PASSWORD="$BANKAI_STORE_PASSWORD"
+            keytool -genkeypair -storetype PKCS12 -keystore "$BANKAI_KEYSTORE" -storepass:env BANKAI_STORE_PASSWORD -alias trial -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=Bankai Trial"
+            BANKAI_CERT_SHA256=$(keytool -exportcert -keystore "$BANKAI_KEYSTORE" -storepass:env BANKAI_STORE_PASSWORD -alias trial | sha256sum | cut -d' ' -f1)
+            export BANKAI_CERT_SHA256
+          else
+            printf '%s' "$BANKAI_KEYSTORE_BASE64" | base64 --decode > "$BANKAI_KEYSTORE"
+          fi
+          unset BANKAI_KEYSTORE_BASE64
+          bash tools/release.sh
+          edition=stable
+          if [[ "$BANKAI_TRIAL" == true ]]; then edition=trial; fi
+          apk="Bankai-Box-3.0-$edition.apk"
+          mv Bankai-Box-3.0.apk "$apk"
+          sha256sum "$apk"
+          echo "apk=$apk" >> "$GITHUB_OUTPUT"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - name: Ensayo de recuperación en Android 34
+        if: steps.release.outputs.signed == 'true' && steps.edition.outputs.trial == 'true'
+        timeout-minutes: 12
+        env:
+          APK: ${{ steps.release.outputs.apk }}
+        run: |
+          python3 -m pip install --quiet pillow || echo "Vistas previas opcionales no disponibles"
+          bash tools/emulator.sh
+      - uses: actions/upload-artifact@v7
+        if: always() && hashFiles('screens/*.png') != ''
+        with:
+          name: Bankai-Box-Interfaz
+          path: screens/*.png
+          retention-days: 30
+      - uses: actions/upload-artifact@v7
+        if: steps.release.outputs.signed == 'true'
+        with:
+          path: ${{ steps.release.outputs.apk }}
+          archive: false
+          retention-days: 30
+          if-no-files-found: error
