@@ -147,7 +147,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
             val f=File(app.filesDir,"season-v2.json")
             season=attempt{f.readJson<Array<Show>>().toList()}.orEmpty()
             if(season.isEmpty() || System.currentTimeMillis()-f.lastModified()>3600000L){
-                val update=attempt{json.fromJson(fetch("https://bankai-catalog.boxhibi-bankai.workers.dev/v1/season"),Array<Show>::class.java).take(25)}
+                val update=attempt(18000){json.fromJson(fetch("https://bankai-catalog.boxhibi-bankai.workers.dev/v1/season"),Array<Show>::class.java).take(25)}
                 if(!update.isNullOrEmpty()){season=update;attempt{f.writeJson(update)}}
             }
         }

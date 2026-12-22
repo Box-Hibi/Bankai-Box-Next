@@ -1,7 +1,7 @@
-pluginManagement { repositories { google { content { includeGroupByRegex 'com[.]android.*'; includeGroupByRegex 'androidx.*'; includeGroupByRegex 'com[.]google[.]testing.*' } }; mavenCentral(); gradlePluginPortal() } }
+pluginManagement { repositories { google { content { includeGroupByRegex 'com[.]android.*'; includeGroupByRegex 'androidx.*'; includeGroupByRegex 'com[.]google[.]testing.*' } }; maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }; mavenCentral(); gradlePluginPortal() } }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories { google { content { includeGroupByRegex 'com[.]android.*'; includeGroupByRegex 'androidx.*'; includeGroupByRegex 'com[.]google[.]testing.*'; includeGroupByRegex 'com[.]google[.]android.*' } }; maven { url=uri("https://maven-central.storage-download.googleapis.com/maven2"); content { includeModule("com.squareup.okhttp3","okhttp-dnsoverhttps"); includeModule("com.squareup.okhttp3","okhttp-dnsoverhttps-jvm") } }; mavenCentral(); maven { url = uri("https://jitpack.io"); content { includeGroup("com.github.mihonapp") } } }
+    repositories { google { content { includeGroupByRegex 'com[.]android.*'; includeGroupByRegex 'androidx.*'; includeGroupByRegex 'com[.]google[.]testing.*'; includeGroupByRegex 'com[.]google[.]android.*' } }; maven { url=uri("https://maven-central.storage-download.googleapis.com/maven2"); content { includeModule("com.squareup.okhttp3","okhttp-dnsoverhttps"); includeModule("com.squareup.okhttp3","okhttp-dnsoverhttps-jvm") } }; maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }; mavenCentral(); maven { url = uri("https://jitpack.io"); content { includeGroup("com.github.mihonapp") } } }
 }
 rootProject.name='BankaiBox'
 include ':app'

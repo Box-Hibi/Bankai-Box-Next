@@ -25,6 +25,13 @@ export default {
     art:x.coverImage.large||"",year:x.startDate.year||0,count:x.episodes||0,score:(x.averageScore||0)/10,format:x.format||"TV",tags:"",status:"En emisión"
    }))
   }catch{}
+  if(!rows.length)try{
+   const r=await fetch("https://api.bgm.tv/calendar",{headers:{"User-Agent":"Box-Hibi/Bankai-Box-Next/2.0 (https://github.com/Box-Hibi/Bankai-Box-Next)"},signal:AbortSignal.timeout(3500)})
+   const data=await r.json()
+   rows=data.flatMap(d=>d.items||[]).filter(x=>x.id&&x.name&&x.type===2&&!x.nsfw&&x.images?.large).sort((a,b)=>(b.rating?.total||0)-(a.rating?.total||0)).slice(0,25).map(x=>({
+    id:"bgm-"+x.id,title:x.name,aliases:x.name_cn||"",art:x.images.large.replace(/^http:/,"https:"),year:parseInt(x.air_date)||0,count:0,score:x.rating?.score||0,format:"TV",tags:"",status:"En emisión"
+   }))
+  }catch{}
   if(rows.length){
    const res=Response.json(rows,{headers:{"Cache-Control":"public,max-age=3600,stale-if-error=86400"}})
    ctx.waitUntil(cache.put(req,res.clone()))
