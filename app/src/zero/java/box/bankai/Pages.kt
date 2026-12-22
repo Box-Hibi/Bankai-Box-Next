@@ -154,7 +154,7 @@ fun Preferences(vm:EngineZero){
                 TextButton({importFile.launch(arrayOf("application/json","text/plain"))}){Text("Restaurar")}
             }
             TextButton({clear=true}){Text("Borrar historial")}
-            Note("Bankai Box 2.0 · Temporada vía Jikan / MyAnimeList · Índice adaptado de Anime Offline Database 2026-27, manami-project. ODbL 1.0 y DbCL 1.0. Las fichas no garantizan videos disponibles.")
+            Note("Bankai Box 2.0 · Temporada vía Jikan / AniList · Índice adaptado de Anime Offline Database 2026-27, manami-project. ODbL 1.0 y DbCL 1.0. Las fichas no garantizan videos disponibles.")
             TextButton({uri.openUri("https://github.com/Box-Hibi/Bankai-Box-Next")}){Text("Código, datos y créditos")}
             TextButton({uri.openUri("https://opendatacommons.org/licenses/odbl/1-0/")}){Text("Licencia de los datos")}
         }

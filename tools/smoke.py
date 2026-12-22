@@ -52,6 +52,8 @@ try:
     assert any("naruto" in t.lower() for t,_ in screen()),"No se guardó el favorito"
     tap("Manga")
     assert any("Biblioteca manga" in t for t,_ in screen())
+    time.sleep(6)
+    print("Lector manga", [t[:28] for t,_ in screen() if t][:22],flush=True)
     tap("Ajustes")
     tap("Inicio")
     tap("Mi lista")
