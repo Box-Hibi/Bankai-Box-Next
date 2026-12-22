@@ -141,7 +141,11 @@ fun Screening(vm:EngineZero,item:SourceVideo){
     }
     LaunchedEffect(buffering,current){
         waiting=false
-        if(buffering){delay(8500);waiting=true}
+        if(buffering){
+            delay(7000);waiting=true
+            delay(6000)
+            if(current.identity!="local" && player.playWhenReady && player.playbackState==Player.STATE_BUFFERING && !player.isPlaying && player.currentPosition<1500 && vm.choices.size>1)vm.fail(item,current)
+        }
     }
     LaunchedEffect(ending){
         if(ending>0){delay(1000);if(player.playbackState!=Player.STATE_ENDED)ending=0 else if(ending==1){ending=0;vm.after(current)?.let{vm.play(current.show,it)}}else ending--}

@@ -5,6 +5,7 @@ import androidx.lifecycle.*
 import androidx.compose.runtime.*
 import androidx.work.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.*
 import kotlinx.coroutines.flow.*
 import java.io.File
@@ -353,9 +354,9 @@ class EngineZero(val app:Application):AndroidViewModel(app){
         else {page=0;filter=""}
     }
     private fun key(s:Show,e:Episode,lang:Int)=s.id+"|"+episodeKey(e.part)+"|"+lang
-    private suspend fun resolve(s:Show,e:Episode,lang:Int,skip:Set<String>):SourceVideo?{
-        val offered=choices.flatMap{w->w.parts.firstOrNull{episodeKey(it)==episodeKey(e.part)}?.let{listOf(Episode(w,it))}.orEmpty()}.ifEmpty{listOf(e)}
-            .sortedBy{ep->if(lang==1 && clients[ep.work.source]?.ext?.name in listOf("SoloLatino","AnimeLatinoHD"))0 else audioRank(ep.work.title,lang)}
+    private suspend fun resolve(s:Show,e:Episode,lang:Int,skip:Set<String>,available:List<Work> = choices):SourceVideo?{
+        val offered=available.flatMap{w->w.parts.firstOrNull{episodeKey(it)==episodeKey(e.part)}?.let{listOf(Episode(w,it))}.orEmpty()}.ifEmpty{if(available.isEmpty())listOf(e) else emptyList()}
+            .sortedBy{ep->if(skip.any{it.startsWith(ep.work.id+"|")})100 else if(lang==1 && clients[ep.work.source]?.ext?.name in listOf("SoloLatino","AnimeLatinoHD"))0 else audioRank(ep.work.title,lang)}
         return withTimeoutOrNull(37000){
             offered.take(8).chunked(3).firstNotNullOfOrNull{batch->
                 val winner=CompletableDeferred<SourceVideo?>()
@@ -388,6 +389,31 @@ class EngineZero(val app:Application):AndroidViewModel(app){
             }
         }
     }
+    private suspend fun resolveLive(s:Show,e:Episode,lang:Int,skip:Set<String>):SourceVideo?=withTimeoutOrNull(35000){
+        val output=Channel<SourceVideo?>(Channel.UNLIMITED)
+        val tried=mutableSetOf<String>()
+        val running=mutableListOf<Job>()
+        var pendingCount=0
+        try{
+            while(isActive){
+                val more=choices.filter{it.id !in tried && it.parts.any{p->episodeKey(p)==episodeKey(e.part)}}.toMutableList()
+                if(tried.isEmpty() && more.none{it.id==e.work.id})more.add(e.work)
+                if(more.isNotEmpty() && pendingCount<2){
+                    tried.addAll(more.map{it.id})
+                    pendingCount++
+                    running+=launch{output.trySend(resolve(s,e,lang,skip,more))}
+                }
+                if(pendingCount==0 && !looking)break
+                val answer=withTimeoutOrNull(350){output.receiveCatching()}
+                if(answer!=null){
+                    pendingCount--
+                    val ready=answer.getOrNull()
+                    if(ready!=null)return@withTimeoutOrNull ready
+                }
+            }
+            null
+        }finally{running.forEach{it.cancel()};output.close()}
+    }
     fun play(s:Show,e:Episode,retry:Boolean=false,download:Boolean=false){
         starting?.cancel()
         if(!retry){rejected.clear();failures=0}
@@ -400,7 +426,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                 if(task!=null && task.isActive && !retry)withTimeoutOrNull(2500){task.join()}
                 pending?.second?.cancel();pending=null
                 val cached=warmed.remove(id)?.takeIf{System.currentTimeMillis()-it.first<240000}?.second
-                val item=if(cached!=null && cached.identity !in rejected)cached else resolve(s,e,lang,rejected.toSet())
+                val item=if(cached!=null && cached.identity !in rejected)cached else resolveLive(s,e,lang,rejected.toSet())
                 if(item==null){playError="No hay enlace reproducible en las ediciones consultadas. Prueba otra edición o amplía la búsqueda.";return@launch}
                 if(download){
                     if(item.data.video.substringBefore('?').endsWith(".m3u8") || item.data.video.contains(".mpd"))issue="Este video solo permite reproducción en línea."

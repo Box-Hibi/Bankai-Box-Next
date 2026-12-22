@@ -162,7 +162,11 @@ try:
             for _ in range(12):
                 time.sleep(3)
                 if "Preparado" in adb("logcat -d -s SoraPlayer:I"):break
-            print("Video preparado", "Preparado" in adb("logcat -d -s SoraPlayer:I"),flush=True)
+            ready="Preparado" in adb("logcat -d -s SoraPlayer:I")
+            print("Video preparado",ready,flush=True)
+            if not ready:
+                print("Estado de reproducción",[t[:65] for t,_ in screen() if t][:20])
+                print("::warning::El proveedor no preparó el video en 36 segundos")
             break
         time.sleep(3)
     else:print("Sin video de prueba",flush=True)
