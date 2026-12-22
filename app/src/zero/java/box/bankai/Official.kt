@@ -35,8 +35,14 @@ fun publisherPage(w:Work,p:Part):String?{
         if(loadingPercent<100 && !error)LinearProgressIndicator(progress={loadingPercent/100f},modifier=Modifier.fillMaxWidth())
         if(error)TextButton({error=false;attempt++}){Text("El sitio no respondió · Reintentar")}
         key(link,attempt){
-            AndroidView(modifier=Modifier.fillMaxSize(),factory={ctx->
-                WebView(ctx).apply{
+            AndroidView<android.view.View>(modifier=Modifier.fillMaxSize(),factory={ctx->
+                val web=try{WebView(ctx)}catch(_:RuntimeException){
+                    return@AndroidView android.widget.Button(ctx).apply{
+                        text="Abrir el capítulo en el navegador"
+                        setOnClickListener{runCatching{opener.openUri(link)}}
+                    }
+                }
+                web.apply{
                     view=this
                     settings.apply{
                         allowFileAccess=false;allowContentAccess=false
