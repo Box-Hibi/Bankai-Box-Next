@@ -2,6 +2,7 @@ name: Bankai Box Android
 on:
   push:
     branches: [main]
+    paths-ignore: ['cloud/**','app/src/zeroDebug/**','tools/collect.py','tools/publish.py','.github/workflows/index.yml']
   workflow_dispatch:
 permissions:
   contents: read

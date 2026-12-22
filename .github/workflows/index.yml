@@ -1,0 +1,51 @@
+name: Índice de episodios y capítulos
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */12 * * *'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/index.yml','tools/publish.py','app/src/zeroDebug/**']
+permissions:
+  contents: read
+concurrency: bankai-index
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - run: gradle --no-daemon :app:assembleDebug
+      - run: sed 's/smoke.py/collect.py/' tools/emulator.sh | bash
+        env:
+          APK: app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: index
+          path: snapshot/*.json
+          retention-days: 1
+          if-no-files-found: error
+  publish:
+    needs: collect
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: index
+          path: snapshot
+      - run: python3 tools/publish.py

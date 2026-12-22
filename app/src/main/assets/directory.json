@@ -222,42 +222,6 @@
     "warning": "SAFE"
   },
   {
-    "pkg": "eu.kanade.tachiyomi.extension.all.cloudinsect",
-    "name": "CloudInsect",
-    "anime": false,
-    "langs": [
-      "es",
-      "ja",
-      "ar",
-      "en",
-      "fr",
-      "ko",
-      "pt-BR",
-      "ru",
-      "zh",
-      "zh-Hant"
-    ],
-    "url": "https://github.com/keiyoushi/extensions/releases/download/820900c-0/tachiyomi-all.cloudinsect-v1.6.1.apk",
-    "icon": "https://cdn.jsdelivr.net/gh/keiyoushi/extensions-source@main/src/all/cloudinsect/res/mipmap-xxxhdpi/ic_launcher.png",
-    "digest": "cc9302f751c60db6b820c5c17a5609349ec065b23bd03f7a07d6677fac218d1b",
-    "entry": "keiyoushi.source.Generated",
-    "warning": "SAFE"
-  },
-  {
-    "pkg": "eu.kanade.tachiyomi.extension.all.comicskingdom",
-    "name": "ComicsKingdom",
-    "anime": false,
-    "langs": [
-      "es",
-      "en"
-    ],
-    "url": "https://github.com/keiyoushi/extensions/releases/download/820900c-0/tachiyomi-all.comicskingdom-v1.6.1.apk",
-    "icon": "https://cdn.jsdelivr.net/gh/keiyoushi/extensions-source@main/src/all/comicskingdom/res/mipmap-xxxhdpi/ic_launcher.png",
-    "digest": "9c3c3004d2ac4e07ca464b3358ec92570ad2cebabcb9a62ba05d1f618e3c30a7",
-    "entry": "keiyoushi.source.Generated",
-    "warning": "SAFE"
-  },
-  {
     "pkg": "eu.kanade.tachiyomi.extension.all.comikey",
     "name": "Comikey",
     "anime": false,
@@ -270,21 +234,6 @@
     "url": "https://github.com/keiyoushi/extensions/releases/download/820900c-0/tachiyomi-all.comikey-v1.6.15.apk",
     "icon": "https://cdn.jsdelivr.net/gh/keiyoushi/extensions-source@main/src/all/comikey/res/mipmap-xxxhdpi/ic_launcher.png",
     "digest": "0adb3488cd7ef86cd091b2d3bfb2e7a4e33bd0a39088764ffad6fb1d9f5a3a28",
-    "entry": "keiyoushi.source.Generated",
-    "warning": "SAFE"
-  },
-  {
-    "pkg": "eu.kanade.tachiyomi.extension.all.d9comics",
-    "name": "D9 Comics",
-    "anime": false,
-    "langs": [
-      "es",
-      "en",
-      "pt-BR"
-    ],
-    "url": "https://github.com/keiyoushi/extensions/releases/download/820900c-0/tachiyomi-all.d9comics-v1.6.1.apk",
-    "icon": "https://cdn.jsdelivr.net/gh/keiyoushi/extensions-source@main/src/all/d9comics/res/mipmap-xxxhdpi/ic_launcher.png",
-    "digest": "73ca3e51e257307148953fcf05dd027d423b2e3a045bc6b9c120d1bf85ab5d7c",
     "entry": "keiyoushi.source.Generated",
     "warning": "SAFE"
   },
@@ -337,16 +286,198 @@
     "warning": "SAFE"
   },
   {
-    "pkg": "eu.kanade.tachiyomi.extension.all.gocomics",
-    "name": "GoComics",
+    "pkg": "eu.kanade.tachiyomi.extension.all.mangapluscreators",
+    "name": "MANGA Plus Creators by SHUEISHA",
     "anime": false,
     "langs": [
       "es",
       "en"
     ],
-    "url": "https://github.com/keiyoushi/extensions/releases/download/820900c-0/tachiyomi-all.gocomics-v1.6.3.apk",
-    "icon": "https://cdn.jsdelivr.net/gh/keiyoushi/extensions-source@main/src/all/gocomics/res/mipmap-xxxhdpi/ic_launcher.png",
-    "digest": "706e2e462e278dc6b9889cd59ee2db70793ee4e803d2f78e4e7d14473881898c",
+    "url": "https://github.com/keiyoushi/extensions/releases/download/820900c-0/tachiyomi-all.mangapluscreators-v1.6.2.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/keiyoushi/extensions-source@main/src/all/mangapluscreators/res/mipmap-xxxhdpi/ic_launcher.png",
+    "digest": "245f9b058300aec80f725bbd2becaab086335c63d21810e552bccfdc2fee9fd9",
+    "entry": "keiyoushi.source.Generated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.extension.all.mangatoon",
+    "name": "MangaToon (Limited)",
+    "anime": false,
+    "langs": [
+      "es",
+      "en",
+      "fr",
+      "id",
+      "pt-BR",
+      "th",
+      "vi",
+      "zh"
+    ],
+    "url": "https://github.com/keiyoushi/extensions/releases/download/820900c-0/tachiyomi-all.mangatoon-v1.6.4.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/keiyoushi/extensions-source@main/src/all/mangatoon/res/mipmap-xxxhdpi/ic_launcher.png",
+    "digest": "36f05dbd6b9f1dfd5e5b545617f52cd7d3012ef14270816f7170c7e964dc2243",
+    "entry": "keiyoushi.source.Generated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.extension.all.namicomi",
+    "name": "NamiComi",
+    "anime": false,
+    "langs": [
+      "es",
+      "ja",
+      "ar",
+      "bg",
+      "ca",
+      "cs",
+      "da",
+      "de",
+      "en",
+      "es-419",
+      "fil",
+      "fr",
+      "he",
+      "hi",
+      "hu",
+      "id",
+      "it",
+      "ko",
+      "ms",
+      "pl",
+      "pt",
+      "pt-BR",
+      "ru",
+      "th",
+      "tr",
+      "uk",
+      "zh-Hans",
+      "zh-Hant"
+    ],
+    "url": "https://github.com/keiyoushi/extensions/releases/download/820900c-0/tachiyomi-all.namicomi-v1.6.3.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/keiyoushi/extensions-source@main/src/all/namicomi/res/mipmap-xxxhdpi/ic_launcher.png",
+    "digest": "47e631a28ef2f30d524fdfe6f6d85407388bcc5a906468fadc286313741ccd74",
+    "entry": "keiyoushi.source.Generated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.extension.all.swordmangas",
+    "name": "SwordMangas",
+    "anime": false,
+    "langs": [
+      "es",
+      "en"
+    ],
+    "url": "https://github.com/keiyoushi/extensions/releases/download/820900c-0/tachiyomi-all.swordmangas-v1.6.1.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/keiyoushi/extensions-source@main/src/all/swordmangas/res/mipmap-xxxhdpi/ic_launcher.png",
+    "digest": "6dffd1b7e5f3beeba3406640de42b781690d9d4e16dbd87b8bf4bd1a26e7f909",
+    "entry": "keiyoushi.source.Generated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.extension.all.webcomics",
+    "name": "Webcomics",
+    "anime": false,
+    "langs": [
+      "es",
+      "en",
+      "fr",
+      "id",
+      "pt"
+    ],
+    "url": "https://github.com/keiyoushi/extensions/releases/download/820900c-0/tachiyomi-all.webcomics-v1.6.14.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/keiyoushi/extensions-source@main/src/all/webcomics/res/mipmap-xxxhdpi/ic_launcher.png",
+    "digest": "5c5a7c40e748f1fa1fa48144b179fa6650d9579ac9e681a34c1199295d97b49b",
+    "entry": "keiyoushi.source.Generated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.extension.es.lectorxd",
+    "name": "LectorXD",
+    "anime": false,
+    "langs": [
+      "es"
+    ],
+    "url": "https://github.com/keiyoushi/extensions/releases/download/820900c-1/tachiyomi-es.lectorxd-v1.6.6.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/keiyoushi/extensions-source@main/src/es/lectorxd/res/mipmap-xxxhdpi/ic_launcher.png",
+    "digest": "8c87c7ef22ecd21f088a0776047264214eef7bf2e34698d18f26c679b8c049eb",
+    "entry": "keiyoushi.source.Generated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.extension.es.mangacrab",
+    "name": "Manga Crab",
+    "anime": false,
+    "langs": [
+      "es"
+    ],
+    "url": "https://github.com/keiyoushi/extensions/releases/download/5b657e5/tachiyomi-es.mangacrab-v1.6.29.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/keiyoushi/extensions-source@main/src/es/mangacrab/res/mipmap-xxxhdpi/ic_launcher.png",
+    "digest": "3f9b93f279461effe259d339e02c34bca1f4336f40f784a2a05eec15146c9db2",
+    "entry": "keiyoushi.source.Generated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.extension.es.mangasnosekai",
+    "name": "Mangas No Sekai",
+    "anime": false,
+    "langs": [
+      "es"
+    ],
+    "url": "https://github.com/keiyoushi/extensions/releases/download/820900c-1/tachiyomi-es.mangasnosekai-v1.6.86.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/keiyoushi/extensions-source@main/src/es/mangasnosekai/res/mipmap-xxxhdpi/ic_launcher.png",
+    "digest": "93d2b0b41df66666035088931343b3af83924d818965b7afd12e15f40515ee04",
+    "entry": "keiyoushi.source.Generated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.extension.es.mhscans",
+    "name": "MHScans",
+    "anime": false,
+    "langs": [
+      "es"
+    ],
+    "url": "https://github.com/keiyoushi/extensions/releases/download/820900c-1/tachiyomi-es.mhscans-v1.6.73.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/keiyoushi/extensions-source@main/src/es/mhscans/res/mipmap-xxxhdpi/ic_launcher.png",
+    "digest": "f34c8166dd63c85f54fd312dcc1540532527398d8702543a2af1594de3964d52",
+    "entry": "keiyoushi.source.Generated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.extension.es.olympusscanlation",
+    "name": "Olympus Scanlation",
+    "anime": false,
+    "langs": [
+      "es"
+    ],
+    "url": "https://github.com/keiyoushi/extensions/releases/download/820900c-1/tachiyomi-es.olympusscanlation-v1.6.6.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/keiyoushi/extensions-source@main/src/es/olympusscanlation/res/mipmap-xxxhdpi/ic_launcher.png",
+    "digest": "3e850e8ced3179e2a3e9ce32efa7c137c2d1095c75f36f387d699bc6eb8ee005",
+    "entry": "keiyoushi.source.Generated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.extension.es.ragnarokscanlation",
+    "name": "Ragnarok Scanlation",
+    "anime": false,
+    "langs": [
+      "es"
+    ],
+    "url": "https://github.com/keiyoushi/extensions/releases/download/820900c-1/tachiyomi-es.ragnarokscanlation-v1.6.68.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/keiyoushi/extensions-source@main/src/es/ragnarokscanlation/res/mipmap-xxxhdpi/ic_launcher.png",
+    "digest": "3be0a1c2bc63b3c81f3dd62e020de35b10caa4e94272336e1b64e2f28ebf509a",
+    "entry": "keiyoushi.source.Generated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.extension.es.ravenmanga",
+    "name": "RavenManga",
+    "anime": false,
+    "langs": [
+      "es"
+    ],
+    "url": "https://github.com/keiyoushi/extensions/releases/download/820900c-1/tachiyomi-es.ravenmanga-v1.6.8.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/keiyoushi/extensions-source@main/src/es/ravenmanga/res/mipmap-xxxhdpi/ic_launcher.png",
+    "digest": "63d087dd78789bb051de03f9e16897e31fbc5ffb4f8b4c1bf3e9b20b5b7aa0f9",
     "entry": "keiyoushi.source.Generated",
     "warning": "SAFE"
   }
