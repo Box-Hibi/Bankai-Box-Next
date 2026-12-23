@@ -25,11 +25,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import coil.compose.AsyncImage
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.*
 
 
 @Composable
 fun Details(vm:EngineZero,s:Show){
+    var target by remember(s.id){mutableStateOf<Episode?>(null)}
+    target?.let{ep->EditionDialog(vm,s,ep){target=null}}
     val works=vm.choices
     val episodes=remember(works){vm.episodes}
     var query by rememberSaveable{mutableStateOf("")}
@@ -69,11 +71,8 @@ fun Details(vm:EngineZero,s:Show){
             val desc=works.firstOrNull{it.summary.isNotBlank()}?.summary
             var expanded by remember{mutableStateOf(false)}
             if(desc!=null)Text(desc,edge.padding(top=15.dp).clickable{expanded=!expanded},color=muted,fontSize=14.sp,maxLines=if(expanded)100 else 3,overflow=TextOverflow.Ellipsis)
-            Heading("Audio")
-            Pills(listOf("Latino","Original","Castellano"),languageNames[vm.language]){vm.language=languageNames.indexOf(it)}
             Column(edge,verticalArrangement=Arrangement.spacedBy(8.dp)){
-                if(episodes.isNotEmpty())Note("Preferencia guardada por serie · Según disponibilidad")
-                if(resume!=null)Button({vm.play(s,resume)},Modifier.fillMaxWidth().height(52.dp),shape=shape,enabled=!vm.opening){
+                if(resume!=null)Button({target=resume},Modifier.fillMaxWidth().height(52.dp),shape=shape,enabled=!vm.opening){
                     Icon(Icons.Rounded.PlayArrow,null)
                     Text(if(record==null)"Reproducir" else "Continuar · "+resume.part.title,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
@@ -83,7 +82,7 @@ fun Details(vm:EngineZero,s:Show){
                 if(vm.playError.isNotBlank())Text(vm.playError,color=Color(0xffffb495))
                 if(!vm.looking && episodes.isEmpty())Note("Ficha de catálogo sin episodios confirmados en las fuentes consultadas.")
                 if(!vm.opening)Row(verticalAlignment=Alignment.CenterVertically){
-                    vm.retryTarget?.let{ep->TextButton({vm.play(s,ep)}){Text("Reintentar")}}
+                    vm.retryTarget?.let{ep->TextButton({target=ep}){Text("Reintentar")}}
                     if(!vm.looking)TextButton({vm.open(s,true)}){Text("Buscar más ediciones")}
                 }
                 if(episodes.isNotEmpty()){
@@ -96,13 +95,12 @@ fun Details(vm:EngineZero,s:Show){
             }
         }
         items(rows){ep-> 
-            Row(edge.fillMaxWidth().padding(vertical=5.dp).clip(shape).background(slate).clickable(enabled=!vm.opening){vm.play(s,ep)}.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
+            Row(edge.fillMaxWidth().padding(vertical=5.dp).clip(shape).background(slate).clickable(enabled=!vm.opening){target=ep}.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
                 Icon(Icons.Rounded.PlayCircle,"Reproducir episodio",tint=mint,modifier=Modifier.size(34.dp))
                 Column(Modifier.weight(1f).padding(horizontal=12.dp)){
                     Text(ep.part.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Medium)
                     Note(if(record?.key==episodeKey(ep.part))if(record.done)"Visto" else "En progreso" else "Temporada "+ep.part.season+"  "+ep.part.date)
                 }
-                IconButton({vm.play(s,ep,download=true)},enabled=!vm.opening){Icon(Icons.Rounded.Download,"Guardar si es descargable")}
             }
         }
     }
@@ -192,6 +190,51 @@ private fun EpisodeSkeleton(){
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(7.dp)){
                     Box(Modifier.fillMaxWidth(.76f-i*.09f).height(12.dp).background(Color.White.copy(alpha=light),CircleShape))
                     Box(Modifier.fillMaxWidth(.38f).height(8.dp).background(Color.White.copy(alpha=light),CircleShape))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditionDialog(vm:EngineZero,s:Show,ep:Episode,close:()->Unit){
+    val options=remember{mutableStateMapOf<Int,SourceVideo>()}
+    var busy by remember{mutableStateOf(true)}
+    var retry by remember{mutableIntStateOf(0)}
+    LaunchedEffect(retry){
+        busy=true
+        coroutineScope{
+            listOf(vm.language,1,2,0).distinct().filter{it in 0..2}.forEach{lang->
+                launch{vm.prepare(s,ep,lang)?.let{options[lang]=it}}
+            }
+        }
+        if(options.isEmpty())vm.prepare(s,ep,3)?.let{options[3]=it}
+        busy=false
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest=close,properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
+        Surface(Modifier.padding(14.dp).fillMaxWidth(),shape=RoundedCornerShape(26.dp),color=ink){
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){Text(s.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Bold);Text(ep.part.title,color=mint)}
+                    IconButton(close){Icon(Icons.Rounded.Close,"Cerrar")}
+                }
+                Text("Selecciona el idioma",fontSize=23.sp,fontWeight=FontWeight.Bold)
+                Note("Los siguientes episodios usarán tu selección si está disponible.")
+                if(busy){LinearProgressIndicator(Modifier.fillMaxWidth(),color=mint);Note("Comprobando audio y video…")}
+                for(i in listOf(2,1,0,3)){
+                    val item=options[i]?:continue
+                    val color=listOf(Color(0xffffad70),Color(0xff66d697),Color(0xff70baff),lilac)[i]
+                    val label=listOf("Castellano","Latino","Japonés / Sub","Idioma sin identificar")[i]
+                    Row(Modifier.fillMaxWidth().clip(shape).background(color.copy(.08f)).border(1.dp,color,shape).clickable{close();vm.choose(item,false)}.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
+                        Text(listOf("🇪🇸","🇲🇽","🇯🇵","🌐")[i],fontSize=22.sp)
+                        Text(label,Modifier.weight(1f).padding(start=10.dp),fontWeight=FontWeight.Bold)
+                        if(!item.data.video.substringBefore('?').lowercase().endsWith(".m3u8") && !item.data.video.contains(".mpd"))IconButton({close();vm.choose(item,true)}){Icon(Icons.Rounded.Download,"Descargar "+label,tint=color)}
+                        Icon(Icons.Rounded.PlayArrow,"Ver "+label,tint=color)
+                    }
+                }
+                if(!busy && options.isEmpty()){
+                    Note("Ningún servidor entregó audio y video compatibles. Prueba otra edición.")
+                    TextButton({retry++}){Text("Reintentar")}
                 }
             }
         }

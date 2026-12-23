@@ -68,7 +68,7 @@ fun Screening(vm:EngineZero,item:SourceVideo){
                 setAudioAttributes(AudioAttributes.DEFAULT,true)
                 setHandleAudioBecomingNoisy(true)
                 trackSelectionParameters=trackSelectionParameters.buildUpon()
-                    .setPreferredAudioLanguages(*when(prefer){1->arrayOf("es-419","es-MX","es");0->arrayOf("es-ES","es");else->arrayOf("ja","jpn")})
+                    .setPreferredAudioLanguages(*when(prefer){1->arrayOf("es-419","es-MX","es");0->arrayOf("es-ES","es");2->arrayOf("ja","jpn");else->emptyArray<String>()})
                     .setPreferredTextLanguages("es","es-419")
                     .setMaxVideoSize(Int.MAX_VALUE,vm.quality.takeIf{it>0}?:Int.MAX_VALUE)
                     .build()
@@ -97,7 +97,7 @@ fun Screening(vm:EngineZero,item:SourceVideo){
         val listener=object:Player.Listener{
             override fun onRenderedFirstFrame(){vm.healthy(current);android.util.Log.i("SoraPlayer","Primer fotograma")}
             override fun onPlaybackStateChanged(state:Int){
-                if(state==Player.STATE_READY){android.util.Log.i("SoraPlayer","Preparado")}
+                if(state==Player.STATE_READY){if(current.identity!="local" && !player.currentTracks.isTypeSelected(C.TRACK_TYPE_AUDIO)){vm.fail(item,current);return};android.util.Log.i("SoraPlayer","Preparado")}
                 buffering=state==Player.STATE_BUFFERING
                 if(state==Player.STATE_ENDED){
                     save(true)
@@ -172,7 +172,7 @@ fun Screening(vm:EngineZero,item:SourceVideo){
         if(controls || waiting)Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Black.copy(.86f),Color.Transparent))).statusBarsPadding().padding(8.dp),verticalAlignment=Alignment.CenterVertically){
             IconButton({vm.back()}){Icon(Icons.Rounded.ArrowBack,"Cerrar video")}
             Column(Modifier.weight(1f)){Text(current.show.title,maxLines=1,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold);Note(current.episode.part.title+" · "+chosen)}
-            IconButton({picker=true}){Icon(Icons.Rounded.Tune,"Audio y reproducción")}
+            IconButton({picker=true}){Icon(Icons.Rounded.Tune,"Reproducción")}
             IconButton({runCatching{a.enterPictureInPictureMode(PictureInPictureParams.Builder().build())}}){Icon(Icons.Rounded.PictureInPictureAlt,"Ventana flotante")}
         }
         if(waiting)Button({vm.fail(item,current)},Modifier.align(Alignment.Center).padding(top=108.dp)){Text("Probar otro enlace")}
@@ -188,18 +188,39 @@ fun Screening(vm:EngineZero,item:SourceVideo){
                     vm.config()
                     player.trackSelectionParameters=player.trackSelectionParameters.buildUpon().setMaxVideoSize(Int.MAX_VALUE,vm.quality.takeIf{it>0}?:Int.MAX_VALUE).build()
                 }
-                Text("Pistas de audio",color=lilac)
-                player.currentTracks.groups.filter{it.type==C.TRACK_TYPE_AUDIO}.forEach{g->
-                    for(i in 0 until g.length)if(g.isTrackSupported(i))TextButton({
-                        player.trackSelectionParameters=player.trackSelectionParameters.buildUpon().setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup,i)).build()
-                        picker=false
-                    }){Text((if(g.isTrackSelected(i))"✓ " else "")+(g.getTrackFormat(i).language?:"Pista "+(i+1)))}
-                }
-                current.data.audios.orEmpty().forEachIndexed{i,t->TextButton({external=i;start(player.currentPosition);picker=false}){Text("Audio · "+t.language)}}
-                if(external>=0)TextButton({external=-1;start(player.currentPosition);picker=false}){Text("Volver al audio del video")}
                 TextButton({player.trackSelectionParameters=player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT,!player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)).build();picker=false}){Text("Activar o desactivar subtítulos")}
                 if(current.identity!="local")TextButton({picker=false;vm.fail(item,current)}){Text("Probar otro servidor")}
             }
         },confirmButton={TextButton({picker=false}){Text("Cerrar")}})
     }
+}
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal suspend fun verifyEdition(ctx:Context,item:SourceVideo,declared:Int):Boolean=withContext(Dispatchers.Main.immediate){
+    val lang=item.language
+    val ext=item.data.audios.orEmpty().indexOfFirst{langOf(it.language)==lang}
+    val p=ExoPlayer.Builder(ctx).build()
+    try{
+        p.volume=0f
+        p.trackSelectionParameters=p.trackSelectionParameters.buildUpon()
+            .setPreferredAudioLanguages(*when(lang){1->arrayOf("es-419","es-MX","es");0->arrayOf("es-ES","es");2->arrayOf("ja","jpn");else->emptyArray<String>()})
+            .setPreferredTextLanguages("es","es-419").build()
+        p.setMediaSource(buildSource(ctx,item,ext))
+        p.prepare()
+        withTimeoutOrNull(5500){
+            while(p.playbackState!=Player.STATE_READY && p.playerError==null)delay(90)
+            val tracks=p.currentTracks
+            val audio=tracks.groups.firstOrNull{it.type==C.TRACK_TYPE_AUDIO && it.isSelected}?:return@withTimeoutOrNull false
+            val i=(0 until audio.length).firstOrNull{audio.isTrackSelected(it) && audio.isTrackSupported(it)}?:return@withTimeoutOrNull false
+            val tag=audio.getTrackFormat(i).language.orEmpty()
+            val code=langOf(tag)
+            val actual=when{
+                code>=0->code
+                tag in listOf("","und","es","spa") && ext>=0->lang
+                tag in listOf("","und","es","spa") && declared>=0 && !(lang==2 && tag in listOf("es","spa"))->declared
+                else->3
+            }
+            p.playerError==null && tracks.isTypeSelected(C.TRACK_TYPE_VIDEO) && actual==lang
+        }==true
+    }finally{p.release()}
 }

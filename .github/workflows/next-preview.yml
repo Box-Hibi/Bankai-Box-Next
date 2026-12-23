@@ -12,30 +12,36 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - run: |
-          python3 - <<'PY'
-          import json,urllib.request,hashlib
-          base='https://raw.githubusercontent.com/yuzono/anime-repo/69f95eaa70c4c8037074a73b55e887c9d3c247df/'
-          data=json.load(urllib.request.urlopen(base+'index.json'))
-          print(str(data)[:450])
-          def scan(x):
-              if isinstance(x,list):
-                  for y in x:scan(y)
-              if isinstance(x,dict):
-                  pkg=x.get('pkg',x.get('packageName',''))
-                  if '.es.' in pkg:
-                      apk=x.get('apk',x['resources']['apkUrl']).split('/')[-1]
-                      print(pkg,apk,x.get('nsfw'))
-                      if any(t in pkg for t in ['animejl','henaojara','latanime','animejara','tioanime','animeflv','doramas']):
-                          try:
-                              import subprocess,os
-                              data=urllib.request.urlopen(base+'apk/'+apk).read()
-                              open('/tmp/check.apk','wb').write(data)
-                              info=subprocess.check_output([os.environ['ANDROID_HOME']+'/build-tools/35.0.0/aapt','dump','xmltree','/tmp/check.apk','AndroidManifest.xml'],text=True)
-                              print('SHA',pkg,apk,hashlib.sha256(data).hexdigest(),[v.strip() for v in info.splitlines() if 'ExtensionGenerated' in v or 'extension.class' in v])
-                              print(str(x)[:900])
-                          except Exception as e:print(e)
-                  else:
-                      for y in x.values():scan(y)
-          scan(data)
-          PY
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - run: python3 tools/catalog.py
+      - run: gradle --no-daemon -PbankaiTrial=true :app:assembleDebug
+      - name: Verificar APK
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Bankai-Box-Next-3.0.3.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify Bankai-Box-Next-3.0.3.apk
+          "$tools/aapt" dump badging Bankai-Box-Next-3.0.3.apk > /tmp/info
+          grep -F "package: name='com.boxhibi.bankai.next.preview' versionCode='6' versionName='3.0.3'" /tmp/info
+      - uses: actions/upload-artifact@v7
+        with:
+          path: Bankai-Box-Next-3.0.3.apk
+          archive: false
+          retention-days: 30
+      - run: gradle --no-daemon -PbankaiTrial=true :app:testDebugUnitTest
+      - name: Android 34
+        if: always() && hashFiles('Bankai-Box-Next-3.0.3.apk') != ''
+        timeout-minutes: 12
+        env:
+          APK: Bankai-Box-Next-3.0.3.apk
+        run: bash tools/emulator.sh
+      - uses: actions/upload-artifact@v7
+        if: always() && hashFiles('screens/*.png') != ''
+        with:
+          name: Capturas-Next
+          path: screens/*.png

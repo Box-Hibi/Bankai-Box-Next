@@ -55,6 +55,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
     private val history=app.getSharedPreferences("history",0)
     private val rejected=mutableSetOf<String>()
     private var failures=0
+    private val checks=Semaphore(2)
     private val linkSlots=Semaphore(4)
     var retryTarget by mutableStateOf<Episode?>(null)
         private set
@@ -266,8 +267,8 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                 if(prefs.getLong("cool:"+ext.pkg,0)>System.currentTimeMillis())return@sortedBy 9
                 if(prefs.getString("last:"+s.id+":"+language,"")==ext.pkg)return@sortedBy -1
                 when{candidates.any{it.source.startsWith("ext:"+ext.pkg+":")}->0
-                    language==1 && ext.name in listOf("AnimeLatinoHD","SoloLatino")->1
-                    ext.name in listOf("Jkanime","MonosChinos","Katanime")->2
+                    language==1 && ext.name in listOf("AnimeLatinoHD","SoloLatino","LatAnime")->1
+                    ext.name in listOf("Jkanime","MonosChinos","Katanime","LatAnime")->2
                     else->3}
             }
             val cache=File(app.filesDir,"shows/"+hash(s.id))
@@ -356,10 +357,15 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                                                     }?:return@resolveOne
                                                     if(data.video.isBlank())return@resolveOne
                                                     val actual=langOf(option.name).takeIf{it>=0}?:langOf(ep.work.title)
-                                                    val priority=actual==lang || data.audios.orEmpty().any{langOf(it.language)==lang} ||
-                                                        (lang==1 && provider.ext.name in listOf("AnimeLatinoHD","SoloLatino"))
-                                                    if(!priority)delay(if(actual<0)650 else 1400)
-                                                    winner.complete(SourceVideo(s,ep,data,identity,lang))
+                                                    val declared=when{
+                                                        actual>=0->actual
+                                                        Regex("(?i)\\b(sub|subtitulado|subbed)\\b").containsMatchIn(option.name)->2
+                                                        provider.ext.name in listOf("AnimeLatinoHD","SoloLatino")->1
+                                                        else->-1
+                                                    }
+                                                    val candidate=SourceVideo(s,ep,data,identity,lang)
+                                                    if(declared>=0 && declared!=lang && data.audios.orEmpty().none{langOf(it.language)==lang})return@resolveOne
+                                                    if(checks.withPermit{!winner.isCompleted && attempt(6200){verifyEdition(app,candidate,declared)}==true})winner.complete(candidate)
                                                 }
                                             }
                                         }
@@ -395,6 +401,11 @@ class EngineZero(val app:Application):AndroidViewModel(app){
         currentCoroutineContext().ensureActive()
         if(focus?.id!=s.id)throw CancellationException("Ficha cerrada")
     }
+    fun choose(item:SourceVideo,download:Boolean){
+        language=item.language
+        warmed[key(item.show,item.episode,language)]=System.currentTimeMillis() to item
+        play(item.show,item.episode,download=download)
+    }
     fun play(s:Show,e:Episode,retry:Boolean=false,download:Boolean=false){
         starting?.cancel()
         if(!retry){rejected.clear();failures=0}
@@ -424,7 +435,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                         issue=if(started==true)"Descarga solicitada" else "No se pudo guardar este enlace"
                     }
                 }else{
-                    prefs.edit().putInt("lang:"+s.id,lang).apply()
+                    if(lang<3)prefs.edit().putInt("lang:"+s.id,lang).apply()
                     video=item
                 }
             }finally{if(isActive){opening=false;refreshingLinks=false}}
