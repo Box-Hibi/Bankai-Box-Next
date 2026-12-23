@@ -74,12 +74,15 @@ try:
     time.sleep(6)
     print("Lector manga", [t[:28] for t,_ in screen() if t][:22],flush=True)
     shot("Lectura")
-    import os
     tap("Abrir enlace")
     tap("Enlace del capítulo")
-    adb("input","text","https://raw.githubusercontent.com/Box-Hibi/Bankai-Box-Next/"+os.environ["GITHUB_SHA"]+"/tools/chapter.html")
+    test_url="https://raw.githubusercontent.com/box-hibi/bankai-box-next/next-3.0.2/tools/chapter.html"
+    for i in range(0,len(test_url),14):
+        adb("input","text",test_url[i:i+14])
+        time.sleep(.25)
     adb("input","keyevent","KEYCODE_BACK")
     time.sleep(1)
+    print("Enlace introducido",[t for t,_ in screen() if t.startswith("https")],flush=True)
     tap("Abrir capítulo")
     for _ in range(15):
         if adb("logcat -d -s BankaiReader:I").count("Imagen cargada")>=2:break

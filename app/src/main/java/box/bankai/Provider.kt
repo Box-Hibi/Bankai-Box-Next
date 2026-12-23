@@ -345,6 +345,7 @@ class Provider(
                     ch.name.ifBlank { "Capítulo " + ch.chapter_number },
                     date = ch.date_upload.dateString(),
                     pageList = ch.url,
+webPage = validPage(ch.url,(book as? HttpSource)?.baseUrl).ifBlank { null },
                     memo = ch.memo.toString(),
                     number = ch.chapter_number.takeIf { it.isFinite() },
                     edition = edition.ifBlank { null },

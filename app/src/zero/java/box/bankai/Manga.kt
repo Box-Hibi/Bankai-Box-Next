@@ -125,7 +125,8 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                     ensureActive();check(safe(full)&&full.parts.isNotEmpty());detail=full
                 }else{
                     data=null
-                    val part=try{withTimeout(30000){withContext(Dispatchers.IO){
+                    var webPage=active.webPage
+val part=if(active.pages.isNotEmpty() && active.pages.all{it.startsWith("https://")})active else try{withTimeout(30000){withContext(Dispatchers.IO){
                         val p=checkNotNull(vm.library(ext,chosen.source))
                         suspend fun pages(ch:Part):Part?{
                         if(ch.pages.isNotEmpty() && ch.pages.all{it.startsWith("https://")})return ch
@@ -145,13 +146,15 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                             ?:updated.parts.singleOrNull{it.season==active.season && active.number!=null && it.number==active.number}
                             ?:updated.parts.singleOrNull{it.season==active.season && canonical(it.title)==canonical(active.title)}
                             ?:error("Capítulo no encontrado")
-                        checkNotNull(pages(match))
+                        webPage=match.webPage?:webPage
+checkNotNull(pages(match))
                     }
                 }}
                     }catch(failure:Exception){
                         ensureActive()
                         if(!prefs.getBoolean("universalFallback",true))throw failure
-                        val url=runCatching{checked(active.pageList)}.getOrNull()?:throw failure
+                        val url=listOfNotNull(webPage,active.pageList,validPage(active.pageList,chosen.details))
+.firstNotNullOfOrNull{runCatching{checked(it)}.getOrNull()}?:throw failure
                         val rule=prefs.getString("webRule:"+url.host,"").orEmpty()
                         val web=withContext(Dispatchers.IO){UniversalReader.load(url.toString(),rule,android.os.Build.VERSION.SDK_INT>=31)}
                         if(web.pages.isEmpty())throw failure

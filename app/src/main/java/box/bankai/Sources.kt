@@ -35,6 +35,7 @@ data class Part(
     val edition: String? = null,
     val byteSize: Long = 0,
     val missingExtras: Boolean = false,
+    val webPage: String? = null,
 )
 
 data class Work(

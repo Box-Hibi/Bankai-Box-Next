@@ -43,7 +43,16 @@ internal fun WebEntry(vm:EngineZero,close:()->Unit,open:(Work,Part)->Unit){
                     open(book,part)
                 }catch(c:CancellationException){throw c}
                 catch(_:org.jsoup.select.Selector.SelectorParseException){message="Revisa la sintaxis del selector."}
-                catch(_:Exception){message="No se pudo leer la página. Comprueba el enlace y el acceso público."}
+                catch(e:Exception){
+                    val status=e.message?.takeIf{it.matches(Regex("HTTP [0-9]{3}"))}
+                    android.util.Log.w("BankaiReader","Enlace web "+e.javaClass.simpleName+" "+status.orEmpty())
+                    message=when(e){
+                        is java.net.UnknownHostException->"No se pudo resolver el dominio."
+                        is java.io.InterruptedIOException->"El sitio tardó demasiado en responder."
+                        is javax.net.ssl.SSLException->"No se pudo validar la conexión HTTPS."
+                        else->status?.let{"El sitio respondió con $it."}?:"Comprueba la dirección y el selector del capítulo."
+                    }
+                }
                 finally{busy=false}
             }
         }){Text("Abrir capítulo")}},
