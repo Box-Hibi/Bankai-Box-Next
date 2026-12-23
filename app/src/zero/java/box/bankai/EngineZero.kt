@@ -183,8 +183,9 @@ class EngineZero(val app:Application):AndroidViewModel(app){
     var comics by mutableStateOf(emptyList<Work>())
     private var videoIndex=emptyList<Work>()
     private val api="https://bankai-catalog.boxhibi-bankai.workers.dev/v3/"
+    private fun normalize(w:Work)=w.copy(related=w.related.orEmpty(),details=w.details.orEmpty(),tags=w.tags.orEmpty(),parts=w.parts.orEmpty(),summary=w.summary.orEmpty(),banner=w.banner.orEmpty(),cover=w.cover.orEmpty())
     private suspend fun cloud(path:String)=attempt(12500){
-        json.fromJson(fetch(api+path),Array<Work>::class.java).filter{it.id.matches(Regex("[a-f0-9]{64}")) && it.source.startsWith("ext:") && safe(it)}
+        json.fromJson(fetch(api+path),Array<Work>::class.java).map(::normalize).filter{it.id.matches(Regex("[a-f0-9]{64}")) && it.source.startsWith("ext:") && safe(it)}
     }.orEmpty()
     var confirmed by mutableStateOf(listOf<Show>())
     var immersive by mutableStateOf(false)
@@ -212,7 +213,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
             fresh=cards(top.take(30)).distinctBy{it.id}
             dubs=cards(rows.filter{it.source.contains("latino")||langOf(it.title)==1}).distinctBy{it.id}
         }
-        use(attempt{f.readJson<Array<Work>>().toList()}.orEmpty())
+        use(attempt{f.readJson<Array<Work>>().map(::normalize)}.orEmpty())
         if(!f.exists() || System.currentTimeMillis()-f.lastModified()>900000){
             val remote=cloud(kind)
             if(remote.isNotEmpty()){use(remote);attempt{f.writeJson(remote)}}
@@ -318,7 +319,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                 }
             }
             candidates.forEach(::publish)
-            val old=attempt{if(cache.length() in 1L..4000000L && System.currentTimeMillis()-cache.lastModified()<21600000)cache.readJson<Array<Work>>().toList() else emptyList()}.orEmpty()
+            val old=attempt{if(cache.length() in 1L..4000000L && System.currentTimeMillis()-cache.lastModified()<21600000)cache.readJson<Array<Work>>().map(::normalize) else emptyList()}.orEmpty()
             if(!deep){
                 old.forEach(::publish)
                 if(old.isEmpty() && candidates.isNotEmpty()){
