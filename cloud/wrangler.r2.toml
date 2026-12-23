@@ -1,0 +1,9 @@
+name = "bankai-catalog"
+main = "worker-r2.mjs"
+compatibility_date = "2026-01-01"
+account_id = "8ae825783bcdc74b83d38ef59fd23f05"
+workers_dev = false
+preview_urls = false
+[[r2_buckets]]
+binding = "CATALOG"
+bucket_name = "bankai-catalog"
