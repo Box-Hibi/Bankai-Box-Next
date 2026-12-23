@@ -199,7 +199,8 @@ fun Screening(vm:EngineZero,item:SourceVideo){
 internal suspend fun verifyEdition(ctx:Context,item:SourceVideo,declared:Int):Int?=withContext(Dispatchers.Main.immediate){
     val lang=item.language
     val ext=item.data.audios.orEmpty().indexOfFirst{langOf(it.language)==lang}
-    val p=ExoPlayer.Builder(ctx).build()
+    val p=ExoPlayer.Builder(ctx,DefaultRenderersFactory(ctx).setEnableDecoderFallback(true))
+        .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(1000,3000,250,500).build()).build()
     try{
         p.volume=0f
         p.trackSelectionParameters=p.trackSelectionParameters.buildUpon()
@@ -208,7 +209,7 @@ internal suspend fun verifyEdition(ctx:Context,item:SourceVideo,declared:Int):In
         p.setMediaSource(buildSource(ctx,item,ext))
         p.prepare()
         withTimeoutOrNull(8200){
-            while(p.currentTracks.groups.isEmpty() && p.playerError==null)delay(90)
+            while(p.playbackState!=Player.STATE_READY && p.playerError==null)delay(60)
             android.util.Log.i("EditionCheck","tracks="+p.currentTracks.groups.size+" error="+p.playerError?.errorCodeName)
             val tracks=p.currentTracks
             val audio=tracks.groups.firstOrNull{it.type==C.TRACK_TYPE_AUDIO && it.isSelected}?:return@withTimeoutOrNull null

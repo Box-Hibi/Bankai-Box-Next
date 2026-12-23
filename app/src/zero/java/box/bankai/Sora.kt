@@ -26,7 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import coil.compose.AsyncImage
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.*
 
 val mint=Color(0xffff795f)
 val ink=Color(0xff0f0e15)
@@ -126,7 +126,8 @@ fun CardFor(vm:EngineZero,s:Show,m:Modifier){
     }
 }
 @Composable
-fun Rail(vm:EngineZero,name:String,rows:List<Show>){
+fun Rail(vm:EngineZero,name:String,candidates:List<Show>){
+    val rows=candidates.filter{vm.available(it)}
     if(rows.isEmpty())return
     Heading(name)
     LazyRow(contentPadding=PaddingValues(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(13.dp)){
@@ -136,7 +137,20 @@ fun Rail(vm:EngineZero,name:String,rows:List<Show>){
 
 @Composable
 fun Discover(vm:EngineZero){
-    val picks=vm.rails.values.firstOrNull().orEmpty().filter{it.status!="Próximamente"}.take(7).ifEmpty{vm.live.take(7)}
+    val queue=remember(vm.live,vm.rails,vm.season,vm.dubs,vm.fresh){
+        val lists=listOf(vm.live,vm.dubs,vm.season,vm.fresh)+vm.rails.values
+        (0..80).flatMap{i->lists.mapNotNull{it.getOrNull(i)}}.distinctBy{it.id}.filter{it.released()}
+    }
+    var checking by remember{mutableStateOf(true)}
+    LaunchedEffect(queue){
+        checking=true
+        for(batch in queue.take(if(vm.canWarm())24 else 4).chunked(2)){
+            batch.map{launch{vm.inspect(it)}}.joinAll()
+            if(queue.count{vm.available(it)}>=10)break
+        }
+        checking=false
+    }
+    val picks=queue.filter{vm.available(it)}.take(7)
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=32.dp)){
         if(picks.isNotEmpty())item{
             val pages=rememberPagerState{picks.size}
@@ -162,7 +176,7 @@ fun Discover(vm:EngineZero){
                     }
                 }
             }
-        }else item{LinearProgressIndicator(Modifier.fillMaxWidth())}
+        }else item{Column(edge){if(checking)LinearProgressIndicator(Modifier.fillMaxWidth());Note(if(checking)"Verificando reproducción…" else "Sin títulos verificados. Busca una serie para comprobarla.")}}
         if(vm.progress.isNotEmpty())item{
             Heading("Seguir viendo")
             LazyRow(contentPadding=PaddingValues(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)){
@@ -219,13 +233,25 @@ fun Search(vm:EngineZero){
         Pills(listOf("Todo")+vm.genres,vm.filter.ifBlank{"Todo"}){vm.filter=if(it=="Todo")"" else it}
         if(filters)Column(Modifier.heightIn(max=160.dp).verticalScroll(rememberScrollState())){
             Pills(listOf("Formato","TV","Película","OVA","ONA","Especial","Música"),kind.ifBlank{"Formato"}){kind=if(it=="Formato")"" else it}
-            Pills(listOf("Estado","Finalizado","En emisión","Próximamente"),status.ifBlank{"Estado"}){status=if(it=="Estado")"" else it}
+            Pills(listOf("Estado","Finalizado","En emisión"),status.ifBlank{"Estado"}){status=if(it=="Estado")"" else it}
             Pills(listOf("Año")+(java.time.Year.now().value downTo 1950).map{it.toString()},year.ifBlank{"Año"}){year=if(it=="Año")"" else it}
         }
-        if(rows.isEmpty())Text("Sin resultados con estos filtros",edge,color=muted)
+        var pending by remember{mutableStateOf(false)}
+        var retry by remember{mutableIntStateOf(0)}
+        LaunchedEffect(rows,retry,q,limit){
+            pending=true
+            delay(300)
+            rows.filter{it.released()}.take(if(q.isBlank() && limit==54)8 else limit).chunked(2).forEach{batch->
+                batch.map{launch{vm.inspect(it)}}.joinAll()
+            }
+            pending=false
+        }
+        val visible=rows.filter{vm.available(it)}
+        if(pending){LinearProgressIndicator(Modifier.fillMaxWidth());Note("Comprobando episodios y audio…")}
+        if(visible.isEmpty() && !pending)TextButton({vm.retryChecks();retry++},edge){Text("Sin reproducción confirmada · Reintentar")}
         LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Adaptive(138.dp),state=grid,contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(16.dp),horizontalArrangement=Arrangement.spacedBy(14.dp)){
-            gridItems(rows){CardFor(vm,it,Modifier.fillMaxWidth())}
-            if(rows.size==limit)item{TextButton({limit+=54}){Text("Ver más")}}
+            gridItems(visible){CardFor(vm,it,Modifier.fillMaxWidth())}
+            if(rows.size==limit || (q.isBlank() && rows.size>8 && limit==54))item{TextButton({limit+=54}){Text("Ver más")}}
         }
     }
 }

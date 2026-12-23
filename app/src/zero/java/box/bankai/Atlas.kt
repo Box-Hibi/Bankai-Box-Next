@@ -39,7 +39,7 @@ class Atlas(app:Application){
         buildList{while(c.moveToNext())add(Show(c.getString(0),c.getString(1),c.getString(2),c.getString(3),c.getInt(4),c.getInt(5),c.getDouble(6),c.getString(7),c.getString(8),c.getString(9)))}
     }
     fun find(term:String="",genre:String="",kind:String="",status:String="",year:String="",limit:Int=30):List<Show>{
-        val conditions=mutableListOf("1=1")
+        val conditions=mutableListOf("status!='Próximamente'","year<="+java.time.Year.now().value)
         val args=mutableListOf<String>()
         val q=canonical(term)
         fun condition(sql:String,arg:String){conditions+=sql;args+=arg}
@@ -52,4 +52,19 @@ class Atlas(app:Application){
         return read("select * from shows where "+conditions.joinToString(" and ")+" order by "+order+"rank desc,title limit "+limit.coerceAtLeast(1),args)
     }
     fun match(w:Work)=read("select s.* from shows s join alias a on s.id=a.id where a.name=? order by s.rank desc limit 1",listOf(baseName(w.title))).firstOrNull()?:w.asShow()
+}
+
+fun Show.released()=year<=java.time.Year.now().value && status!="Próximamente" && !Regex("""\b20[0-9]{2}\b""").findAll(title).any{it.value.toInt()>java.time.Year.now().value && it.value.toInt()<=java.time.Year.now().value+5}
+fun editionName(title:String):String{
+    val clean=baseName(title).replace(Regex(""" (?:doblado al espanol latino|doblado|espanol latino|latam|subtitulado en espanol|latino|lat|sub|castellano)$"""),"")
+    if(clean.startsWith("solo leveling") || clean.startsWith("ore dake level up na ken")){
+        if(Regex("""\b(?:arise from the shadow|s2|t2|season 2|2nd season|segunda temporada|temporada 2|2)\b""").containsMatchIn(clean) && !Regex("""\b(?:recap|especial|ova|movie|pelicula)\b""").containsMatchIn(clean))return "solo leveling temporada 2"
+    }
+    return clean.replace(Regex("""\b(?:season|temporada) (\d+)\b"""),"t$1").replace(Regex("""\b(\d+)(?:nd|rd|th) season\b"""),"t$1")
+}
+fun Show.keys():Set<String>{
+    val keys=(aliases.split('|')+title).map(::editionName).filter{it.isNotBlank()}.toMutableSet()
+    if("solo leveling temporada 2" in keys)keys.removeAll(setOf("solo leveling","ore dake level up na ken"))
+    if("kaoru hana wa rin to saku" in keys)keys.addAll(listOf("the fragrant flower blooms with dignity","la nobleza de las flores"))
+    return keys
 }

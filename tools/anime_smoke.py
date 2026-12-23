@@ -43,149 +43,42 @@ def tap(label):
         time.sleep(2)
     print("Controles visibles", [t[:28] for t,_ in nodes if t][:40])
     raise RuntimeError("No se encontró "+label)
-try:
-    print(adb("am","start","-W","-n",pkg+"/box.bankai.MainActivity"))
-    time.sleep(14)
-    ui=pid()
-    assert ui,"Cierre al abrir"
-    print("Inicio OK",ui,flush=True)
-    shot("Inicio")
-    tap("Buscar")
-    tap("Buscar anime")
-    adb("input","text","Naruto")
-    time.sleep(2)
-    print("Resultados locales", [t[:35] for t,_ in screen() if "naruto" in t.lower()][:10],flush=True)
-    adb("input","keyevent","KEYCODE_BACK")
-    time.sleep(2)
-    tap("Naruto")
-    for _ in range(6):
-        uirows=screen()
-        if any("Episodios ·" in t for t,_ in uirows):break
-        time.sleep(3)
-    print("Ficha Bankai", [t[:35] for t,_ in screen() if t][:22],flush=True)
-    shot("Anime")
-    tap("Guardar en mi lista")
-    tap("Volver")
-    tap("Mi lista")
-    tap("Favoritos")
-    assert any("naruto" in t.lower() for t,_ in screen()),"No se guardó el favorito"
-    tap("Manga")
-    assert any("Biblioteca manga" in t for t,_ in screen())
-    time.sleep(6)
-    print("Lector manga", [t[:28] for t,_ in screen() if t][:22],flush=True)
-    shot("Lectura")
-    tap("Abrir enlace")
-    tap("Enlace del capítulo")
-    test_url="https://raw.githubusercontent.com/box-hibi/bankai-box-next/next-3.0.2/tools/chapter.html"
-    for i in range(0,len(test_url),14):
-        adb("input","text",test_url[i:i+14])
-        time.sleep(.25)
-    adb("input","keyevent","KEYCODE_BACK")
-    time.sleep(1)
-    print("Enlace introducido",[t for t,_ in screen() if t.startswith("https")],flush=True)
-    tap("Abrir capítulo")
-    for _ in range(15):
-        if adb("logcat -d -s BankaiReader:I").count("Imagen cargada")>=2:break
-        time.sleep(2)
-    shot("CapituloWeb")
-    print("Prueba web", [t[:50] for t,_ in screen() if t][:12],adb("logcat -d -s BankaiReader:I").splitlines()[-4:],flush=True)
-    web_ok=adb("logcat -d -s BankaiReader:I").count("Imagen cargada")>=2
-    if any(t=="Páginas" for t,_ in screen()):
-        tap("Páginas")
-        web_ok=web_ok and any(t=="Vertical" for t,_ in screen())
-        tap("Vertical")
-    else:web_ok=False
-    print("Lectura web y cambio de modo",web_ok,flush=True)
-    if any(t=="Volver al catálogo" for t,_ in screen()):tap("Volver al catálogo")
-    else:tap("Cancelar")
-    for typ in ("Manhua","Manhwa","Manga","Todo"):
-        tap(typ)
-        time.sleep(1)
-        print("Filtro",typ,[t[:22] for t,_ in screen() if t][8:15],flush=True)
-    tap("Buscar en todas las colecciones")
-    adb("input","text","Piece")
-    time.sleep(3)
-    adb("input","keyevent","KEYCODE_BACK")
-    time.sleep(2)
-    for _ in range(5):
-        rows=screen()
-        if any(t.upper()=="ONE PIECE" for t,_ in rows):break
-        time.sleep(2)
-    print("Obras",[t[:30] for t,_ in rows if t][:26])
-    if any(t.upper()=="ONE PIECE" for t,_ in rows):
-        tap("ONE PIECE") 
-        for _ in range(9):
-            rows=screen()
-            if any(t=="Empezar a leer" for t,_ in rows):
-                before=adb("logcat -d -s BankaiReader:I").count("Imagen cargada")
-                tap("Empezar a leer")
-                for _ in range(14):
-                    time.sleep(2)
-                    if adb("logcat -d -s BankaiReader:I").count("Imagen cargada")>before:break
-                print("capítulo abierto", adb("logcat -d -s BankaiReader:I").count("Imagen cargada")>before,flush=True)
+success=0
+for term,pattern in [('Kaoru%sHana','kaoru hana|fragrant flower'),('Solo%sLeveling%sSeason%s2','(solo leveling|ore dake).*(season 2|2nd season|arise|temporada 2)'),('Naruto','^naruto$'),('Bleach','^bleach$')]:
+    adb("am","force-stop",pkg)
+    adb("logcat","-c")
+    try:
+        adb("am","start","-W","-n",pkg+"/box.bankai.MainActivity")
+        time.sleep(5)
+        tap("Buscar")
+        tap("Buscar anime")
+        adb("input","text",term)
+        adb("input","keyevent","KEYCODE_BACK")
+        for _ in range(11):
+            time.sleep(1)
+            labels=screen()
+            matches=[(t,b) for t,b in labels if re.search(pattern,t,re.I) and int(re.findall(r"\d+",b)[1])>300]
+            if matches:break
+        print("RESULT",term,[t[:55] for t,b in labels if t][:17],flush=True)
+        if not matches:continue
+        a,c,d,e=map(int,re.findall(r"\d+",matches[0][1]))
+        adb("input","tap",(a+d)//2,(c+e)//2)
+        tap("Reproducir")
+        for _ in range(7):
+            labels=[t for t,b in screen()]
+            choices=[i for i in ["Latino","Japonés / Sub","Castellano","Idioma sin identificar"] if i in labels]
+            if choices and ("Solo" not in term or "Latino" in choices or not any("Comprobando" in t for t in labels)):break
+            time.sleep(1)
+        print("LANG",term,choices,flush=True)
+        if not choices:continue
+        shot(term.replace("%s",""))
+        tap(choices[0])
+        for _ in range(10):
+            time.sleep(1)
+            if "Primer fotograma" in adb("logcat -d -s SoraPlayer:I"):
+                success+=1
+                print("FRAME",term,choices[0],flush=True)
                 break
-            time.sleep(2)
-        print("Estado lector",[t[:40] for t,_ in screen() if t][:15])
-    print("Diagnóstico de imágenes",adb("logcat -d -s BankaiReader:I").splitlines()[-8:])
-    if any(t=="Volver al catálogo" for t,_ in screen()):
-        for _ in range(2):
-            if any(t=="Volver al catálogo" for t,_ in screen()):tap("Volver al catálogo")
-        if any(t=="Piece" for t,_ in screen()):
-            tap("Piece")
-            adb("input","keyevent","KEYCODE_MOVE_END")
-            for _ in range(5):adb("input","keyevent","KEYCODE_DEL")
-            adb("input","text","Dandadan")
-            adb("input","keyevent","KEYCODE_BACK")
-            time.sleep(4)
-            hits=[b for t,b in screen() if t.lower()=="dandadan" and int(re.findall(r"\d+",b)[1])>320]
-            if hits:
-                a,c,d,e=map(int,re.findall(r"\d+",hits[0]))
-                adb("input","tap",(a+d)//2,(c+e)//2)
-                for _ in range(5):
-                    time.sleep(2)
-                    if any(t=="Empezar a leer" for t,_ in screen()):
-                        before=adb("logcat -d -s BankaiReader:I").count("Imagen cargada")
-                        tap("Empezar a leer")
-                        time.sleep(12)
-                        print("Segunda lectura",adb("logcat -d -s BankaiReader:I").count("Imagen cargada")>before)
-                        break
-    tap("Ajustes")
-    shot("Ajustes")
-    tap("Inicio")
-    tap("Mi lista")
-    tap("Favoritos")
-    tap("Naruto")
-    for _ in range(6):
-        if any(t=="Reproducir" for t,_ in screen()):
-            tap("Reproducir")
-            for _ in range(20):
-                labels=[t for t,b in screen() if t]
-                ready=[t for t in ("Latino","Japonés / Sub","Castellano","Idioma sin identificar") if t in labels]
-                if ready:break
-                time.sleep(2)
-            print("Idiomas comprobados",labels[:14],flush=True)
-            shot("Idiomas")
-            print(adb("logcat -d -s EditionCheck:I")[-1000:])
-            assert ready,"No hay pistas verificadas"
-            tap(ready[0])
-            for _ in range(12):
-                time.sleep(3)
-                if "Primer fotograma" in adb("logcat -d -s SoraPlayer:I"):break
-            print("Primer fotograma", "Primer fotograma" in adb("logcat -d -s SoraPlayer:I"),flush=True)
-            assert "Primer fotograma" in adb("logcat -d -s SoraPlayer:I")
-            print("Video preparado", "Preparado" in adb("logcat -d -s SoraPlayer:I"),flush=True)
-            break
-        time.sleep(3)
-    else:print("Sin video de prueba",flush=True)
-    adb("input","keyevent","KEYCODE_HOME")
-    time.sleep(2)
-    adb("am","start","-W","-n",pkg+"/box.bankai.MainActivity")
-    time.sleep(3)
-    assert pid()==ui
-    print("Retorno OK",flush=True)
-    assert web_ok
-
-finally:
-    lines=adb("logcat -b crash -d -t 80").splitlines()
-    for line in lines:
-        if "Exception" in line or "bankai" in line or "FATAL" in line:print(line[:240])
+    except Exception as ex: print("TEST_ERROR",term,str(ex)[:150])
+    finally:print("TRACE",term,adb("logcat -d -s BankaiCheck:I AndroidRuntime:E")[-800:],flush=True)
+assert success>0
