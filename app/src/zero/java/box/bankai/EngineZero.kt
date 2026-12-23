@@ -47,6 +47,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
     private val index=ConcurrentHashMap<String,List<Work>>()
     private val connecting=ConcurrentHashMap<String,Mutex>()
     private val slots=Semaphore(3)
+    var latAnime by mutableStateOf(prefs.getBoolean("latAnime",false))
     private var entries=emptyList<Extension>()
     private var atlas:Atlas?=null
     private var route:Job?=null
@@ -199,7 +200,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
             }
         }
         viewModelScope.launch{
-            entries=withContext(Dispatchers.IO){app.assets.open("anime.json").bufferedReader().use{json.fromJson(it,Array<Extension>::class.java).filterNot{e->e.pkg.endsWith(".mundodonghua")}}}
+            entries=withContext(Dispatchers.IO){listOf("anime.json","optional-anime.json").flatMap{file->app.assets.open(file).bufferedReader().use{json.fromJson(it,Array<Extension>::class.java).filterNot{e->e.pkg.endsWith(".mundodonghua")}}}}
             val db=attempt(30000){Atlas(app)}
             atlas=db
             if(db!=null){
@@ -237,7 +238,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
     fun reload(){
         val current=++generation
         if(videoIndex.isNotEmpty())viewModelScope.launch{pull("book");pull("anime")}
-        entries.filter{it.name in listOf("Jkanime","MonosChinos","AnimeLatinoHD","SoloLatino","Katanime")}.forEach{e->
+        entries.filter{(!it.mixed || latAnime) && it.name in listOf("Jkanime","MonosChinos","AnimeLatinoHD","SoloLatino","Katanime")}.forEach{e->
             viewModelScope.launch{
                 val p=slots.withPermit{attempt{connect(e).firstOrNull()}}?:return@launch
                 val rows=slots.withPermit{attempt{p.list("",1).works}}.orEmpty()
@@ -263,7 +264,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
         route=viewModelScope.launch{
             val names=(listOf(baseName(s.title))+s.aliases.split('|')).filter{it.isNotBlank()}.toSet()
             val candidates=(index[s.id].orEmpty()+withContext(Dispatchers.Default){videoIndex.filter{baseName(it.title) in names}}).distinctBy{it.id}
-            val ranked=entries.sortedBy{ext->
+            val ranked=entries.filter{!it.mixed || latAnime}.sortedBy{ext->
                 if(prefs.getLong("cool:"+ext.pkg,0)>System.currentTimeMillis())return@sortedBy 9
                 if(prefs.getString("last:"+s.id+":"+language,"")==ext.pkg)return@sortedBy -1
                 when{candidates.any{it.source.startsWith("ext:"+ext.pkg+":")}->0
@@ -339,7 +340,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                     offered.take(8).map{ep->launch{
                         slots.withPermit {
                             if(winner.isCompleted)return@withPermit
-                            attempt(10500){
+                            attempt(18000){
                                 val provider=clients[ep.work.source]?:connect(entries.first{ep.work.source.startsWith("ext:"+it.pkg+":")}).first{it.id==ep.work.source}
                                 val seen=mutableSetOf<Stream>()
                                 val perEdition=Semaphore(2)
@@ -364,8 +365,10 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                                                         else->-1
                                                     }
                                                     val candidate=SourceVideo(s,ep,data,identity,lang)
-                                                    if(declared>=0 && declared!=lang && data.audios.orEmpty().none{langOf(it.language)==lang})return@resolveOne
-                                                    if(checks.withPermit{!winner.isCompleted && attempt(6200){verifyEdition(app,candidate,declared)}==true})winner.complete(candidate)
+                                                    if(declared>=0 && declared!=lang && lang!=3 && data.audios.orEmpty().none{langOf(it.language)==lang})return@resolveOne
+                                                    val observed=checks.withPermit{if(winner.isCompleted)null else attempt(9000){verifyEdition(app,candidate,declared)}}?:return@resolveOne
+                                                    if(observed==lang)winner.complete(candidate)
+                                                    else if(data.audios.isNullOrEmpty())warmed[key(s,e,observed)]=System.currentTimeMillis() to candidate.copy(language=observed)
                                                 }
                                             }
                                         }
@@ -379,7 +382,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                 }
             }finally{winner.complete(null)}
         }
-        return try{withTimeoutOrNull(13500){winner.await()}}finally{race.cancel()}
+        return try{withTimeoutOrNull(19500){winner.await()}}finally{race.cancel()}
     }
     private suspend fun repair(s:Show,e:Episode,lang:Int):SourceVideo?{
         val pool=(listOf(e.work)+choices).distinctBy{it.id}.take(3)
@@ -462,6 +465,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
         val i=all.indexOfFirst{episodeKey(it.part)==episodeKey(item.episode.part)}
         return if(i<0)null else all.getOrNull(i+1)
     }
+    fun verified(s:Show,e:Episode,lang:Int)=warmed[key(s,e,lang)]?.takeIf{System.currentTimeMillis()-it.first<240000}?.second
     suspend fun prepare(s:Show,e:Episode,lang:Int):SourceVideo?{
         val id=key(s,e,lang)
         warmed[id]?.takeIf{System.currentTimeMillis()-it.first<240000}?.let{return it.second}

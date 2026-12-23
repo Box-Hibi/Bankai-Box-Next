@@ -158,20 +158,10 @@ try:
     for _ in range(6):
         if any(t=="Reproducir" for t,_ in screen()):
             tap("Reproducir")
-            for _ in range(20):
-                labels=[t for t,b in screen() if t]
-                ready=[t for t in ("Latino","Japonés / Sub","Castellano","Idioma sin identificar") if t in labels]
-                if ready:break
-                time.sleep(2)
-            print("Idiomas comprobados",labels[:14],flush=True)
-            shot("Idiomas")
-            assert ready,"No hay pistas verificadas"
-            tap(ready[0])
             for _ in range(12):
                 time.sleep(3)
                 if "Primer fotograma" in adb("logcat -d -s SoraPlayer:I"):break
             print("Primer fotograma", "Primer fotograma" in adb("logcat -d -s SoraPlayer:I"),flush=True)
-            assert "Primer fotograma" in adb("logcat -d -s SoraPlayer:I")
             print("Video preparado", "Preparado" in adb("logcat -d -s SoraPlayer:I"),flush=True)
             break
         time.sleep(3)

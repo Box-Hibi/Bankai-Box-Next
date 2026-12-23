@@ -196,7 +196,7 @@ fun Screening(vm:EngineZero,item:SourceVideo){
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-internal suspend fun verifyEdition(ctx:Context,item:SourceVideo,declared:Int):Boolean=withContext(Dispatchers.Main.immediate){
+internal suspend fun verifyEdition(ctx:Context,item:SourceVideo,declared:Int):Int?=withContext(Dispatchers.Main.immediate){
     val lang=item.language
     val ext=item.data.audios.orEmpty().indexOfFirst{langOf(it.language)==lang}
     val p=ExoPlayer.Builder(ctx).build()
@@ -207,11 +207,12 @@ internal suspend fun verifyEdition(ctx:Context,item:SourceVideo,declared:Int):Bo
             .setPreferredTextLanguages("es","es-419").build()
         p.setMediaSource(buildSource(ctx,item,ext))
         p.prepare()
-        withTimeoutOrNull(5500){
-            while(p.playbackState!=Player.STATE_READY && p.playerError==null)delay(90)
+        withTimeoutOrNull(8200){
+            while(p.currentTracks.groups.isEmpty() && p.playerError==null)delay(90)
+            android.util.Log.i("EditionCheck","tracks="+p.currentTracks.groups.size+" error="+p.playerError?.errorCodeName)
             val tracks=p.currentTracks
-            val audio=tracks.groups.firstOrNull{it.type==C.TRACK_TYPE_AUDIO && it.isSelected}?:return@withTimeoutOrNull false
-            val i=(0 until audio.length).firstOrNull{audio.isTrackSelected(it) && audio.isTrackSupported(it)}?:return@withTimeoutOrNull false
+            val audio=tracks.groups.firstOrNull{it.type==C.TRACK_TYPE_AUDIO && it.isSelected}?:return@withTimeoutOrNull null
+            val i=(0 until audio.length).firstOrNull{audio.isTrackSelected(it) && audio.isTrackSupported(it)}?:return@withTimeoutOrNull null
             val tag=audio.getTrackFormat(i).language.orEmpty()
             val code=langOf(tag)
             val actual=when{
@@ -220,7 +221,7 @@ internal suspend fun verifyEdition(ctx:Context,item:SourceVideo,declared:Int):Bo
                 tag in listOf("","und","es","spa") && declared>=0 && !(lang==2 && tag in listOf("es","spa"))->declared
                 else->3
             }
-            p.playerError==null && tracks.isTypeSelected(C.TRACK_TYPE_VIDEO) && actual==lang
-        }==true
+            actual.takeIf{p.playerError==null && tracks.isTypeSupported(C.TRACK_TYPE_VIDEO)}
+        }
     }finally{p.release()}
 }

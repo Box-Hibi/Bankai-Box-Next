@@ -8,7 +8,8 @@ class SoraTest{
     @Test fun voices(){assertEquals(1,langOf("es-MX"));assertEquals(0,langOf("es-ES"));assertEquals(2,langOf("ja"));assertEquals(-1,langOf("Sub español"))}
     @Test fun catalog(){
         val rows=json.fromJson(java.io.File("src/main/assets/anime.json").readText(),Array<Extension>::class.java)
-        assertEquals(13,rows.distinctBy{it.pkg}.size)
+        assertEquals(15,rows.size)
+        assertEquals(rows.size,rows.distinctBy{it.pkg}.size)
         assertTrue(rows.all{it.anime && !it.mixed && "es" in it.langs})
     }
     @Test fun integrity(){assertTrue(Host.verified("sora".toByteArray(),hash("sora")))}

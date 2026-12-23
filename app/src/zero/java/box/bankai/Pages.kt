@@ -141,6 +141,10 @@ fun Preferences(vm:EngineZero){
             Image(androidx.compose.ui.res.painterResource(R.drawable.logo),null,Modifier.size(54.dp))
             Column(Modifier.padding(start=12.dp)){Text("Bankai Box",fontWeight=FontWeight.Black,fontSize=20.sp);Note("Anime y lectura · "+vm.size+" fichas")}
         }
+        Row(edge.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Text("LatAnime · Catálogo mixto",Modifier.weight(1f))
+            Switch(vm.latAnime,{vm.latAnime=it;vm.prefs.edit().putBoolean("latAnime",it).apply()})
+        }
         Heading("Reproducción")
         Text("Idioma inicial",edge)
         Pills(languageNames,languageNames[vm.defaultLanguage]){vm.defaultLanguage=languageNames.indexOf(it);vm.config()}
@@ -209,6 +213,7 @@ private fun EditionDialog(vm:EngineZero,s:Show,ep:Episode,close:()->Unit){
             }
         }
         if(options.isEmpty())vm.prepare(s,ep,3)?.let{options[3]=it}
+        for(i in 0..3)vm.verified(s,ep,i)?.let{options[i]=it}
         busy=false
     }
     androidx.compose.ui.window.Dialog(onDismissRequest=close,properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){

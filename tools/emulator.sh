@@ -26,4 +26,4 @@ adb shell input keyevent 82
 adb shell wm size 720x1500
 adb shell wm density 300
 adb install -r "$APK"
-python3 tools/smoke.py
+python3 tools/anime_smoke.py

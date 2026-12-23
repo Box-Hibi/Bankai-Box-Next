@@ -1,0 +1,110 @@
+import subprocess as sp, time, re, xml.etree.ElementTree as ET
+pkg="com.boxhibi.bankai.next.preview"
+def adb(*args):
+    return sp.check_output(["adb","shell",*map(str,args)],timeout=30,text=True).strip()
+def shot(name):
+    import pathlib,base64,shutil
+    dest=pathlib.Path("screens")
+    dest.mkdir(exist_ok=True)
+    raw=sp.check_output(["adb","exec-out","screencap","-p"],timeout=20)
+    (dest/(name+".png")).write_bytes(raw)
+    try:
+        from PIL import Image
+        import io
+        im=Image.open(io.BytesIO(raw)).convert("RGB")
+        im.thumbnail((300,625))
+        stream=io.BytesIO()
+        im.save(stream,format="JPEG",quality=66)
+        buf=stream.getvalue()
+        for i in range(0,len(buf),1500):
+            print("Preview-"+name+" "+base64.b64encode(buf[i:i+1500]).decode())
+    except ImportError:pass
+def pid(s=""):
+    try:return adb("pidof",pkg+s)
+    except sp.CalledProcessError:return ""
+def screen():
+    for _ in range(4):
+        try:
+            adb("uiautomator dump /sdcard/ui.xml")
+            root=ET.fromstring(adb("cat /sdcard/ui.xml"))
+            return [(n.get("text") or n.get("content-desc",""),n.get("bounds")) for n in root.iter("node")]
+        except Exception:time.sleep(2)
+    return []
+def tap(label):
+    for _ in range(3):
+        nodes=screen()
+        for title,b in nodes:
+            if title.strip().lower()==label.lower() and (label!="Naruto" or int(re.findall(r"\d+",b)[1])>280):
+                a,c,d,e=map(int,re.findall(r"\d+",b))
+                adb("input","tap",(a+d)//2,(c+e)//2)
+                time.sleep(2)
+                print("Navegación OK",label,flush=True)
+                return
+        time.sleep(2)
+    print("Controles visibles", [t[:28] for t,_ in nodes if t][:40])
+    raise RuntimeError("No se encontró "+label)
+try:
+    print(adb("am","start","-W","-n",pkg+"/box.bankai.MainActivity"))
+    time.sleep(14)
+    ui=pid()
+    assert ui,"Cierre al abrir"
+    print("Inicio OK",ui,flush=True)
+    shot("Inicio")
+    tap("Buscar")
+    tap("Buscar anime")
+    adb("input","text","Naruto")
+    time.sleep(2)
+    print("Resultados locales", [t[:35] for t,_ in screen() if "naruto" in t.lower()][:10],flush=True)
+    adb("input","keyevent","KEYCODE_BACK")
+    time.sleep(2)
+    tap("Naruto")
+    for _ in range(6):
+        uirows=screen()
+        if any("Episodios ·" in t for t,_ in uirows):break
+        time.sleep(3)
+    print("Ficha Bankai", [t[:35] for t,_ in screen() if t][:22],flush=True)
+    shot("Anime")
+    tap("Guardar en mi lista")
+    tap("Volver")
+    tap("Mi lista")
+    tap("Favoritos")
+    assert any("naruto" in t.lower() for t,_ in screen()),"No se guardó el favorito"
+    tap("Ajustes")
+    shot("Ajustes")
+    tap("Inicio")
+    tap("Mi lista")
+    tap("Favoritos")
+    tap("Naruto")
+    for _ in range(6):
+        if any(t=="Reproducir" for t,_ in screen()):
+            tap("Reproducir")
+            for _ in range(20):
+                labels=[t for t,b in screen() if t]
+                ready=[t for t in ("Latino","Japonés / Sub","Castellano","Idioma sin identificar") if t in labels]
+                if ready:break
+                time.sleep(2)
+            print("Idiomas comprobados",labels[:14],flush=True)
+            shot("Idiomas")
+            print(adb("logcat -d -s EditionCheck:I")[-1000:])
+            assert ready,"No hay pistas verificadas"
+            tap(ready[0])
+            for _ in range(12):
+                time.sleep(3)
+                if "Primer fotograma" in adb("logcat -d -s SoraPlayer:I"):break
+            print("Primer fotograma", "Primer fotograma" in adb("logcat -d -s SoraPlayer:I"),flush=True)
+            assert "Primer fotograma" in adb("logcat -d -s SoraPlayer:I")
+            print("Video preparado", "Preparado" in adb("logcat -d -s SoraPlayer:I"),flush=True)
+            break
+        time.sleep(3)
+    else:print("Sin video de prueba",flush=True)
+    adb("input","keyevent","KEYCODE_HOME")
+    time.sleep(2)
+    adb("am","start","-W","-n",pkg+"/box.bankai.MainActivity")
+    time.sleep(3)
+    assert pid()==ui
+    print("Retorno OK",flush=True)
+
+finally:
+    lines=adb("logcat -b crash -d -t 80").splitlines()
+    for line in lines:
+        if "Exception" in line or "bankai" in line or "FATAL" in line:print(line[:240])
