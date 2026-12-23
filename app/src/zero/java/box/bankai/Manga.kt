@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package box.bankai
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.*
@@ -296,7 +297,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                                 }
                             }
                             val model=remember(url,local){chosen.readerImage(vm,url,part).newBuilder().data(local?:url).build()}
-                            coil.compose.SubcomposeAsyncImage(model,"Página de lectura",Modifier.fillMaxWidth().heightIn(min=110.dp),imageLoader=loader,
+                            coil.compose.SubcomposeAsyncImage(model,"Página de lectura",modifier=Modifier.fillMaxWidth().heightIn(min=110.dp),imageLoader=loader,
                                 contentScale=if(horizontal)ContentScale.Fit else ContentScale.FillWidth,
                                 loading={Box(Modifier.height(160.dp),contentAlignment=Alignment.Center){CircularProgressIndicator()}},
                                 error={
