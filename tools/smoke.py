@@ -137,7 +137,7 @@ try:
                 time.sleep(3)
                 if "Primer fotograma" in adb("logcat -d -s SoraPlayer:I"):break
             print("Primer fotograma", "Primer fotograma" in adb("logcat -d -s SoraPlayer:I"),flush=True)
-        print("Video preparado", "Preparado" in adb("logcat -d -s SoraPlayer:I"),flush=True)
+            print("Video preparado", "Preparado" in adb("logcat -d -s SoraPlayer:I"),flush=True)
             break
         time.sleep(3)
     else:print("Sin video de prueba",flush=True)
