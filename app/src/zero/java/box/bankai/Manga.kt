@@ -79,7 +79,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
     }
     val chosen=work
     val active=chapter
-    val activity=androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    val activity=androidx.activity.compose.LocalActivity.current
     DisposableEffect(vm.immersive,activity){
         val bars=activity?.let{androidx.core.view.WindowCompat.getInsetsController(it.window,it.window.decorView)}
         val types=androidx.core.view.WindowInsetsCompat.Type.systemBars()
@@ -87,7 +87,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
             bars?.systemBarsBehavior=androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             bars?.hide(types)
         }
-        onDispose{if(vm.immersive || active!=null)bars?.show(types)}
+        onDispose{bars?.show(types)}
     }
     DisposableEffect(Unit){onDispose{vm.immersive=false}}
     var official by remember(chosen,active){mutableStateOf<String?>(null)}
