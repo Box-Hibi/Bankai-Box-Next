@@ -53,8 +53,9 @@ for term,pattern in [('Kaoru%sHana','kaoru hana|fragrant flower'),('Solo%sLeveli
         tap("Buscar")
         tap("Buscar anime")
         adb("input","text",term)
+        time.sleep(1.3)
         adb("input","keyevent","KEYCODE_BACK")
-        for _ in range(11):
+        for _ in range(9):
             time.sleep(1)
             labels=screen()
             matches=[(t,b) for t,b in labels if re.search(pattern,t,re.I) and int(re.findall(r"\d+",b)[1])>300]
@@ -80,7 +81,7 @@ for term,pattern in [('Kaoru%sHana','kaoru hana|fragrant flower'),('Solo%sLeveli
                 print("FRAME",term,choices[0],flush=True)
                 break
     except Exception as ex: print("TEST_ERROR",term,str(ex)[:150])
-    finally:print("TRACE",term,adb("logcat -d -s BankaiCheck:I BankaiSource:I AndroidRuntime:E")[-1500:],flush=True)
+    finally:print("TRACE",term,adb("logcat -d -s BankaiCheck:I BankaiSource:I EditionCheck:I AndroidRuntime:E")[-2600:],flush=True)
 adb("am","force-stop",pkg)
 adb("am","start","-W","-n",pkg+"/box.bankai.MainActivity")
 time.sleep(5)

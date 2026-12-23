@@ -224,7 +224,7 @@ fun Search(vm:EngineZero){
     val grid=androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     LaunchedEffect(q,vm.filter,kind,status,year){limit=54;grid.scrollToItem(0)}
     LaunchedEffect(vm.ready,q,vm.filter,kind,status,year,limit){
-        delay(130)
+        delay(280)
         rows=vm.find(q,vm.filter,kind,status,year,limit)
     }
     Column{
@@ -240,8 +240,8 @@ fun Search(vm:EngineZero){
         var retry by remember{mutableIntStateOf(0)}
         LaunchedEffect(rows,retry,q,limit){
             pending=true
-            delay(300)
-            rows.filter{it.released()}.distinctBy{canonical(it.title) to it.year}.take(if(q.isBlank() && limit==54)8 else limit).chunked(2).forEach{batch->
+            delay(350)
+            rows.filter{it.released()}.sortedByDescending{canonical(it.title)==canonical(q) || canonical(q) in it.keys()}.distinctBy{canonical(it.title) to it.year}.take(if(q.isBlank() && limit==54)8 else limit).chunked(2).forEach{batch->
                 batch.map{launch{vm.inspect(it)}}.joinAll()
             }
             pending=false

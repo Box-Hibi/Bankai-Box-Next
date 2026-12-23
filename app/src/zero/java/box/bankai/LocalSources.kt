@@ -1,5 +1,7 @@
 package box.bankai
 
+import okio.buffer
+import okio.gzip
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
 import kotlinx.serialization.protobuf.ProtoBuf
@@ -40,7 +42,8 @@ internal object LocalSources {
         if(base.encodedPath.endsWith(".pb")){
             fun bytes(url:String)=mediaClient.newCall(Request.Builder().url(checked(url)).build()).execute().use{r->
                 require(r.isSuccessful){"HTTP "+r.code}
-                val src=r.body.source()
+                val raw=r.body.source()
+                val src=if(raw.request(2) && raw.peek().readShort().toInt()==0x1f8b)raw.gzip().buffer() else raw
                 require(!src.request(16000001))
                 src.readByteArray()
             }

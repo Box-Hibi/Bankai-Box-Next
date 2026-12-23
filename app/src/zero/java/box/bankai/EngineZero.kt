@@ -56,7 +56,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
     private val history=app.getSharedPreferences("history",0)
     private val rejected=mutableSetOf<String>()
     private var failures=0
-    private val checks=Semaphore(3)
+    private val checks=Semaphore(2)
     private val linkSlots=Semaphore(6)
     var retryTarget by mutableStateOf<Episode?>(null)
         private set
@@ -259,12 +259,12 @@ class EngineZero(val app:Application):AndroidViewModel(app){
     private val accepted=mutableStateMapOf<String,Long>()
     private val blocked=mutableMapOf<String,Long>()
     fun retryChecks(){blocked.clear()}
-    private val tests=Semaphore(2)
+    private val tests=Semaphore(1)
     fun available(s:Show):Boolean = s.released() && (accepted[s.id]?:0)>System.currentTimeMillis()
     suspend fun inspect(s:Show)=tests.withPermit {
         if(!s.released() || available(s) || (blocked[s.id]?:0)>System.currentTimeMillis())return@withPermit
         val started=System.currentTimeMillis()
-        val good=withTimeoutOrNull(16500){
+        val good=withTimeoutOrNull(24500){
             coroutineScope {
                 val ready=CompletableDeferred<SourceVideo>()
                 val tried=mutableSetOf<String>()
@@ -273,7 +273,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                     collectWorks(s,false,defaultLanguage){pool->
                         for(w in pool){
                             if(!tried.add(w.id) || ready.isCompleted)continue
-                            val ep=Episode(w,w.parts.firstOrNull{it.ordinal()==1f}?:w.parts.first())
+                            val ep=Episode(w,w.parts.first())
                             android.util.Log.i("BankaiSource",w.source.substringBeforeLast(":")+" parts="+w.parts.size)
                             jobs+=launch{
                                 val result=resolve(s,ep,defaultLanguage,emptySet(),listOf(w),true,true)
@@ -311,7 +311,8 @@ class EngineZero(val app:Application):AndroidViewModel(app){
             val ranked=entries.filter{!it.mixed || latAnime}.sortedBy{ext->
                 if(prefs.getLong("cool:"+ext.pkg,0)>System.currentTimeMillis())return@sortedBy 9
                 if(prefs.getString("last:"+s.id+":"+language,"")==ext.pkg)return@sortedBy -1
-                when{candidates.any{it.source.startsWith("ext:"+ext.pkg+":")}->0
+                when{ext.name=="AnimeAv1"->0
+                    candidates.any{it.source.startsWith("ext:"+ext.pkg+":")}->0
                     language==1 && ext.name in listOf("AnimeLatinoHD","SoloLatino","LatAnime")->1
                     ext.name in listOf("Jkanime","MonosChinos","Katanime","LatAnime")->2
                     else->3}
@@ -337,7 +338,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                 }
             }
             try{
-                val slots=Semaphore(4)
+                val slots=Semaphore(5)
                 withTimeoutOrNull(if(deep)45000L else 16500L){
                 ranked.map{ext->launch{slots.withPermit{
                     if(!deep && foundWorks.size>=5 && ext.name !in listOf("AnimeLatinoHD","SoloLatino","LatAnime"))return@withPermit
@@ -395,7 +396,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                             attempt(18000){
                                 val provider=if(ep.work.source.startsWith("addon:"))null else clients[ep.work.source]?:connect(entries.first{ep.work.source.startsWith("ext:"+it.pkg+":")}).first{it.id==ep.work.source}
                                 val seen=mutableSetOf<Stream>()
-                                val perEdition=Semaphore(3)
+                                val perEdition=Semaphore(2)
                                 coroutineScope {
                                     fun submit(rows:List<Stream>){
                                         for(option in rows.sortedBy{audioRank(it.name,lang)*10+if(Regex("(?i)mp4|m3u8|hls|direct|1080p|720p").containsMatchIn(it.name))0 else 1}){
@@ -423,8 +424,8 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                                                         val observed=checks.withPermit{if(winner.isCompleted)null else attempt(6500){verifyEdition(app,candidate,declared)}}?:continue
                                                         if(observed!=t && !data.audios.isNullOrEmpty())continue
                                                         val result=candidate.copy(language=observed)
-                                                        if(warmed.size>24)warmed.clear()
-                                                        warmed[key(s,e,observed)]=System.currentTimeMillis() to result
+                                                        if(warmed.size>48)warmed.clear()
+                                                        warmed.compute(key(s,e,observed)){_,prev->if(prev!=null && System.currentTimeMillis()-prev.first<120000 && prev.second.identity !in skip)prev else System.currentTimeMillis() to result}
                                                         if(firstValid || (!scan && observed==lang)){android.util.Log.i("BankaiSource","valid "+ep.work.source.substringBeforeLast(":")+" lang="+observed);winner.complete(result)}
                                                     }
                                                 }
