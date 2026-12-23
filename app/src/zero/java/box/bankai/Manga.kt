@@ -343,8 +343,9 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
     LazyRow{items(names){name->TextButton({selected=name}){Text(name.dropLast(15))}}}
     val name=selected?:return
     androidx.compose.ui.window.Dialog(onDismissRequest={selected=null},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
-        val paras by produceState(emptyList<String>(),name){
-            value=withContext(Dispatchers.IO){runCatching{java.io.File(root,name).readLines().filter{it.isNotBlank()}.flatMap{it.chunked(1400)}}.getOrDefault(emptyList())}
+        var paras by remember(name){mutableStateOf(emptyList<String>())}
+        LaunchedEffect(name){
+            paras=withContext(Dispatchers.IO){runCatching{java.io.File(root,name).readLines().filter{it.isNotBlank()}.flatMap{it.chunked(1400)}}.getOrDefault(emptyList())}
         }
         val list=rememberLazyListState(vm.prefs.getInt("novel:"+name,0))
         DisposableEffect(name){onDispose{vm.prefs.edit().putInt("novel:"+name,list.firstVisibleItemIndex).apply()}}
