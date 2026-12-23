@@ -1,0 +1,47 @@
+name: Bankai Next 3.0.1
+on:
+  push:
+    branches: [next-3.0.1]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - run: python3 tools/catalog.py
+      - run: gradle --no-daemon -PbankaiTrial=true :app:assembleDebug
+      - name: Verificar APK
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Bankai-Box-Next-3.0.1.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify Bankai-Box-Next-3.0.1.apk
+          "$tools/aapt" dump badging Bankai-Box-Next-3.0.1.apk > /tmp/info
+          grep -F "package: name='com.boxhibi.bankai.next.preview' versionCode='4' versionName='3.0.1'" /tmp/info
+      - uses: actions/upload-artifact@v7
+        with:
+          path: Bankai-Box-Next-3.0.1.apk
+          archive: false
+          retention-days: 30
+      - run: gradle --no-daemon -PbankaiTrial=true :app:testDebugUnitTest
+      - name: Android 34
+        if: always() && hashFiles('Bankai-Box-Next-3.0.1.apk') != ''
+        timeout-minutes: 12
+        env:
+          APK: Bankai-Box-Next-3.0.1.apk
+        run: bash tools/emulator.sh
+      - uses: actions/upload-artifact@v7
+        if: always() && hashFiles('screens/*.png') != ''
+        with:
+          name: Capturas-Next
+          path: screens/*.png

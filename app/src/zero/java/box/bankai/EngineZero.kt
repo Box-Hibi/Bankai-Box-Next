@@ -55,10 +55,17 @@ class EngineZero(val app:Application):AndroidViewModel(app){
     private val history=app.getSharedPreferences("history",0)
     private val rejected=mutableSetOf<String>()
     private var failures=0
+    private val linkSlots=Semaphore(4)
+    var retryTarget by mutableStateOf<Episode?>(null)
+        private set
+    var refreshingLinks by mutableStateOf(false)
+        private set
+    var autoRepair by mutableStateOf(prefs.getBoolean("autoRepair",true))
+    var shimmer by mutableStateOf(prefs.getBoolean("shimmer",true))
     private var generation=0
     val episodes get()=choices.flatMap{w->w.parts.map{Episode(w,it)}}.distinctBy{episodeKey(it.part)}
         .sortedWith(compareBy<Episode>{it.part.season}.thenBy{it.part.ordinal()?:Float.MAX_VALUE})
-    fun config(){prefs.edit().putInt("audio",defaultLanguage).putInt("quality",quality).putBoolean("auto",auto).putBoolean("preload",preload).putBoolean("wifi",wifi).apply()}
+    fun config(){prefs.edit().putBoolean("autoRepair",autoRepair).putBoolean("shimmer",shimmer).putInt("audio",defaultLanguage).putInt("quality",quality).putBoolean("auto",auto).putBoolean("preload",preload).putBoolean("wifi",wifi).apply()}
     fun favorite(s:Show){
         val f=app.getSharedPreferences("fav",0).edit()
         if(fav.any{it.id==s.id}){fav=fav.filterNot{it.id==s.id};f.remove(s.id)}
@@ -146,7 +153,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
     private var videoIndex=emptyList<Work>()
     private val api="https://bankai-catalog.boxhibi-bankai.workers.dev/v3/"
     private suspend fun cloud(path:String)=attempt(12500){
-        json.fromJson(fetch(api+path),Array<Work>::class.java).filter{it.id.matches(Regex("[a-f0-9]{64}")) && it.source.startsWith("ext:") && safe(it)}
+        json.fromJson(fetch(api+path),Array<Work>::class.java).filter{it.id.matches(Regex("[a-f0-9]{64}")) && it.source.startsWith("ext:") && !it.source.contains(".mundodonghua:") && safe(it)}
     }.orEmpty()
     suspend fun cloudDetail(w:Work)=cloud("work/"+w.id).firstOrNull{it.id==w.id && it.source==w.source && it.parts.isNotEmpty()}
     private suspend fun pull(kind:String){
@@ -161,7 +168,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
             fresh=cards(top.take(30)).distinctBy{it.id}
             dubs=cards(rows.filter{it.source.contains("latino")||langOf(it.title)==1}).distinctBy{it.id}
         }
-        use(attempt{f.readJson<Array<Work>>().toList()}.orEmpty())
+        use(attempt{f.readJson<Array<Work>>().toList()}.orEmpty().filterNot{it.source.contains(".mundodonghua:")})
         if(!f.exists() || System.currentTimeMillis()-f.lastModified()>900000){
             val remote=cloud(kind)
             if(remote.isNotEmpty()){use(remote);attempt{f.writeJson(remote)}}
@@ -189,7 +196,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
             }
         }
         viewModelScope.launch{
-            entries=withContext(Dispatchers.IO){app.assets.open("anime.json").bufferedReader().use{json.fromJson(it,Array<Extension>::class.java).toList()}}
+            entries=withContext(Dispatchers.IO){app.assets.open("anime.json").bufferedReader().use{json.fromJson(it,Array<Extension>::class.java).filterNot{e->e.pkg.endsWith(".mundodonghua")}}}
             val db=attempt(30000){Atlas(app)}
             atlas=db
             if(db!=null){
@@ -247,6 +254,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
         route?.cancel()
         pending?.second?.cancel();pending=null
         starting?.cancel()
+        retryTarget=null;refreshingLinks=false
         focus=s;choices=emptyList();looking=true;opening=false;playError="";rejected.clear()
         language=prefs.getInt("lang:"+s.id,prefs.getInt("audio",1))
         route=viewModelScope.launch{
@@ -268,11 +276,11 @@ class EngineZero(val app:Application):AndroidViewModel(app){
             }
             val old=attempt{if(cache.length() in 1L..4000000L && System.currentTimeMillis()-cache.lastModified()<21600000)cache.readJson<Array<Work>>().toList() else emptyList()}.orEmpty()
             if(!deep){
-                old.forEach(::publish)
-                if(old.isEmpty() && candidates.isNotEmpty()){
+                old.filterNot{it.source.contains(".mundodonghua:")}.forEach(::publish)
+                if(choices.isEmpty() && candidates.isNotEmpty())launch{
                     candidates.take(3).map{w->launch{
                         val cached=withTimeoutOrNull(2300){cloudDetail(w)}
-                        if(cached!=null)publish(cached)
+                        if(cached!=null && choices.none{it.id==cached.id})publish(cached)
                     }}.joinAll()
                 }
             }
@@ -316,55 +324,97 @@ class EngineZero(val app:Application):AndroidViewModel(app){
         else {page=0;filter=""}
     }
     private fun key(s:Show,e:Episode,lang:Int)=s.id+"|"+episodeKey(e.part)+"|"+lang
-    private suspend fun resolve(s:Show,e:Episode,lang:Int,skip:Set<String>):SourceVideo?{
-        val offered=choices.flatMap{w->w.parts.firstOrNull{episodeKey(it)==episodeKey(e.part)}?.let{listOf(Episode(w,it))}.orEmpty()}.ifEmpty{listOf(e)}
+    private suspend fun resolve(s:Show,e:Episode,lang:Int,skip:Set<String>,pool:List<Work> = choices):SourceVideo?{
+        val offered=pool.mapNotNull{w->w.parts.firstOrNull{episodeKey(it)==episodeKey(e.part)}?.let{Episode(w,it)}}
+            .ifEmpty{listOf(e)}.distinctBy{it.work.id}
             .sortedBy{ep->if(lang==1 && clients[ep.work.source]?.ext?.name in listOf("SoloLatino","AnimeLatinoHD"))0 else audioRank(ep.work.title,lang)}
-        return withTimeoutOrNull(37000){
-            offered.take(8).chunked(3).firstNotNullOfOrNull{batch->
-                val winner=CompletableDeferred<SourceVideo?>()
-                val race=viewModelScope.launch { channelFlow<SourceVideo>{
-                    for(ep in batch)launch(Dispatchers.IO){
-                        attempt(19000){
-                            val provider=clients[ep.work.source]?:connect(entries.first{ep.work.source.startsWith("ext:"+it.pkg+":")}).first{it.id==ep.work.source}
-                            val seen=mutableSetOf<Stream>()
-                            var sent=false
-                            suspend fun test(rows:List<Stream>){
-                                if(sent)return
-                                for(option in rows.sortedBy{audioRank(it.name,lang)}){
-                                    val identity=ep.work.id+"|"+option.name+"|"+ep.part.id
-                                    if(identity in skip || !seen.add(option))continue
-                                    val data=attempt(7000){option.resolve()}?:continue
-                                    if(data.video.isBlank())continue
-                                    val actual=langOf(option.name).takeIf{it>=0} ?: langOf(ep.work.title)
-                                    val priority=actual==lang || data.audios.orEmpty().any{langOf(it.language)==lang} ||
-                                        (lang==1 && provider.ext.name in listOf("AnimeLatinoHD","SoloLatino"))
-                                    if(!priority)delay(if(actual<0)850 else 1500)
-                                    send(SourceVideo(s,ep,data,identity,lang));sent=true;return
+        val winner=CompletableDeferred<SourceVideo?>()
+        val race=viewModelScope.launch(Dispatchers.IO){
+            val slots=Semaphore(3)
+            try{
+                supervisorScope {
+                    offered.take(8).map{ep->launch{
+                        slots.withPermit {
+                            if(winner.isCompleted)return@withPermit
+                            attempt(10500){
+                                val provider=clients[ep.work.source]?:connect(entries.first{ep.work.source.startsWith("ext:"+it.pkg+":")}).first{it.id==ep.work.source}
+                                val seen=mutableSetOf<Stream>()
+                                val perEdition=Semaphore(2)
+                                coroutineScope {
+                                    fun submit(rows:List<Stream>){
+                                        for(option in rows.sortedBy{audioRank(it.name,lang)}){
+                                            if(winner.isCompleted)break
+                                            val identity=ep.work.id+"|"+option.name+"|"+ep.part.id
+                                            if(identity in skip || !seen.add(option))continue
+                                            launch{
+                                                perEdition.withPermit resolveOne@{
+                                                    if(winner.isCompleted)return@resolveOne
+                                                    val data=linkSlots.withPermit{
+                                                        if(winner.isCompleted)null else attempt(5200){option.resolve()}
+                                                    }?:return@resolveOne
+                                                    if(data.video.isBlank())return@resolveOne
+                                                    val actual=langOf(option.name).takeIf{it>=0}?:langOf(ep.work.title)
+                                                    val priority=actual==lang || data.audios.orEmpty().any{langOf(it.language)==lang} ||
+                                                        (lang==1 && provider.ext.name in listOf("AnimeLatinoHD","SoloLatino"))
+                                                    if(!priority)delay(if(actual<0)650 else 1400)
+                                                    winner.complete(SourceVideo(s,ep,data,identity,lang))
+                                                }
+                                            }
+                                        }
+                                    }
+                                    val rows=attempt(9000){provider.streams(ep.part,lang){submit(it)}}
+                                    if(rows!=null)submit(rows)
                                 }
                             }
-                            val rows=provider.streams(ep.part,lang){test(it)}
-                            test(rows)
                         }
-                    }
-                }.collect{winner.complete(it)};winner.complete(null) }
-                try {winner.await()}finally{race.cancel()}
-            }
+                    }}.joinAll()
+                }
+            }finally{winner.complete(null)}
         }
+        return try{withTimeoutOrNull(13500){winner.await()}}finally{race.cancel()}
+    }
+    private suspend fun repair(s:Show,e:Episode,lang:Int):SourceVideo?{
+        val pool=(listOf(e.work)+choices).distinctBy{it.id}.take(3)
+        val fresh=supervisorScope{
+            pool.map{w->async{
+                attempt(6500){
+                    val p=clients[w.source]?:connect(entries.first{w.source.startsWith("ext:"+it.pkg+":")}).first{it.id==w.source}
+                    p.details(w)
+                }?.takeIf{it.id==w.id && it.source==w.source && safe(it) &&
+                    it.parts.any{p->episodeKey(p)==episodeKey(e.part)}}
+            }}.awaitAll().filterNotNull()
+        }
+        ensureActiveRoute(s)
+        if(fresh.isEmpty())return null
+        choices=(fresh+choices).distinctBy{it.id}.sortedBy{audioRank(it.title,lang)}
+        return resolve(s,e,lang,rejected.toSet(),fresh)
+    }
+    private suspend fun ensureActiveRoute(s:Show){
+        currentCoroutineContext().ensureActive()
+        if(focus?.id!=s.id)throw CancellationException("Ficha cerrada")
     }
     fun play(s:Show,e:Episode,retry:Boolean=false,download:Boolean=false){
         starting?.cancel()
         if(!retry){rejected.clear();failures=0}
         val lang=language
-        opening=true;playError=""
+        opening=true;playError="";retryTarget=null;refreshingLinks=false
         starting=viewModelScope.launch{
             try{
                 val id=key(s,e,lang)
                 val task=pending?.takeIf{it.first==id}?.second
-                if(task!=null && task.isActive && !retry)withTimeoutOrNull(2500){task.join()}
+                if(task!=null && task.isActive && !retry)withTimeoutOrNull(1200){task.join()}
                 pending?.second?.cancel();pending=null
                 val cached=warmed.remove(id)?.takeIf{System.currentTimeMillis()-it.first<240000}?.second
-                val item=if(cached!=null && cached.identity !in rejected)cached else resolve(s,e,lang,rejected.toSet())
-                if(item==null){playError="No hay enlace reproducible en las ediciones consultadas. Prueba otra edición o amplía la búsqueda.";return@launch}
+                val first=if(cached!=null && cached.identity !in rejected)cached else resolve(s,e,lang,rejected.toSet())
+                val item=first ?: if(autoRepair && !retry && focus?.id==s.id){
+                    refreshingLinks=true
+                    repair(s,e,lang)
+                }else null
+                if(item==null){
+                    retryTarget=if(download)null else e
+                    playError="No se encontró video para "+e.part.title+". Puedes reintentar o buscar más ediciones."
+                    return@launch
+                }
                 if(download){
                     if(item.data.video.substringBefore('?').endsWith(".m3u8") || item.data.video.contains(".mpd"))issue="Este video solo permite reproducción en línea."
                     else {
@@ -375,7 +425,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                     prefs.edit().putInt("lang:"+s.id,lang).apply()
                     video=item
                 }
-            }finally{if(isActive)opening=false}
+            }finally{if(isActive){opening=false;refreshingLinks=false}}
         }
     }
     fun healthy(item:SourceVideo){
@@ -388,7 +438,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
         if(item.identity=="local"){issue="Archivo no disponible";return}
         clients[item.episode.work.source]?.ext?.pkg?.let{prefs.edit().putLong("cool:"+it,System.currentTimeMillis()+300000).apply()}
         rejected+=item.identity
-        if(++failures<=2)play(item.show,item.episode,true) else playError="No se pudo iniciar el video. Prueba otra edición."
+        if(++failures<=2)play(item.show,item.episode,true) else {retryTarget=item.episode;playError="No se pudo iniciar el video. Prueba otra edición."}
     }
     fun local(w:Work){
         val p=w.parts.single()

@@ -1,5 +1,6 @@
 package box.bankai
 
+import androidx.compose.animation.core.*
 import android.os.Bundle
 import androidx.activity.*
 import androidx.activity.compose.*
@@ -76,11 +77,15 @@ fun Details(vm:EngineZero,s:Show){
                     Icon(Icons.Rounded.PlayArrow,null)
                     Text(if(record==null)"Reproducir" else "Continuar · "+resume.part.title,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
-                if(vm.looking || vm.opening)LinearProgressIndicator(Modifier.fillMaxWidth())
-                if(vm.opening)Text("Preparando video…",color=mint)
+                if(vm.looking && episodes.isEmpty() && vm.shimmer)EpisodeSkeleton()
+                else if(vm.opening || (vm.looking && episodes.isEmpty()))LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(vm.opening)Text(if(vm.refreshingLinks)"Actualizando enlaces del episodio…" else "Preparando video…",color=mint)
                 if(vm.playError.isNotBlank())Text(vm.playError,color=Color(0xffffb495))
                 if(!vm.looking && episodes.isEmpty())Note("Ficha de catálogo sin episodios confirmados en las fuentes consultadas.")
-                if(!vm.looking)TextButton({vm.open(s,true)}){Text("Buscar más ediciones")}
+                if(!vm.opening)Row(verticalAlignment=Alignment.CenterVertically){
+                    vm.retryTarget?.let{ep->TextButton({vm.play(s,ep)}){Text("Reintentar")}}
+                    if(!vm.looking)TextButton({vm.open(s,true)}){Text("Buscar más ediciones")}
+                }
                 if(episodes.isNotEmpty()){
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Text("Episodios · "+episodes.size,Modifier.weight(1f),fontSize=19.sp,fontWeight=FontWeight.Bold)
@@ -153,7 +158,9 @@ fun Preferences(vm:EngineZero){
         setting("Siguiente episodio automático",vm.auto){vm.auto=it}
         setting("Preparar episodio y siguiente",vm.preload){vm.preload=it}
         setting("Precargar solo en redes sin coste medido",vm.wifi){vm.wifi=it}
-        Heading("Datos y privacidad")
+        setting("Actualizar enlaces si falla el video",vm.autoRepair){vm.autoRepair=it}
+    setting("Brillo durante la carga",vm.shimmer){vm.shimmer=it}
+    Heading("Datos y privacidad")
         Column(edge,verticalArrangement=Arrangement.spacedBy(8.dp)){
             Note("Las búsquedas del índice son locales. Al consultar ediciones se envía el título a proveedores externos. Sus módulos verificados se ejecutan en un proceso separado con permisos de la app.")
             TextButton({vm.reload();vm.issue="Actualizando catálogos"}){Text("Actualizar fuentes")}
@@ -163,10 +170,28 @@ fun Preferences(vm:EngineZero){
                 TextButton({importFile.launch(arrayOf("application/json","text/plain"))}){Text("Restaurar")}
             }
             TextButton({clear=true}){Text("Borrar historial")}
-            Note("Bankai Box 3.0 · Temporada vía Jikan / AniList / Bangumi · Índice adaptado de Anime Offline Database 2026-27, manami-project. ODbL 1.0 y DbCL 1.0. Las fichas no garantizan videos disponibles.")
+            Note("Bankai Box 3.0.1 · Temporada vía Jikan / AniList / Bangumi · Índice adaptado de Anime Offline Database 2026-27, manami-project. ODbL 1.0 y DbCL 1.0. Las fichas no garantizan videos disponibles.")
             TextButton({uri.openUri("https://github.com/Box-Hibi/Bankai-Box-Next")}){Text("Código, datos y créditos")}
             TextButton({uri.openUri("https://opendatacommons.org/licenses/odbl/1-0/")}){Text("Licencia de los datos")}
         }
     }
     if(clear)AlertDialog(onDismissRequest={clear=false},title={Text("¿Borrar el historial y el progreso?")},confirmButton={TextButton({vm.clearHistory();clear=false}){Text("Borrar")}},dismissButton={TextButton({clear=false}){Text("Cancelar")}})
+}
+
+@Composable
+private fun EpisodeSkeleton(){
+    val transition=rememberInfiniteTransition(label="Episodios")
+    val light by transition.animateFloat(.03f,.11f,infiniteRepeatable(tween(920),RepeatMode.Reverse),label="Carga")
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        repeat(3){i->
+            Row(Modifier.fillMaxWidth().clip(shape).background(slate).padding(14.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                Box(Modifier.size(30.dp).background(mint.copy(alpha=light),CircleShape))
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(7.dp)){
+                    Box(Modifier.fillMaxWidth(.76f-i*.09f).height(12.dp).background(Color.White.copy(alpha=light),CircleShape))
+                    Box(Modifier.fillMaxWidth(.38f).height(8.dp).background(Color.White.copy(alpha=light),CircleShape))
+                }
+            }
+        }
+    }
 }

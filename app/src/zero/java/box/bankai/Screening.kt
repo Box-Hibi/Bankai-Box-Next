@@ -95,8 +95,9 @@ fun Screening(vm:EngineZero,item:SourceVideo){
         system.hide(WindowInsetsCompat.Type.systemBars())
         system.systemBarsBehavior=androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         val listener=object:Player.Listener{
+            override fun onRenderedFirstFrame(){vm.healthy(current);android.util.Log.i("SoraPlayer","Primer fotograma")}
             override fun onPlaybackStateChanged(state:Int){
-                if(state==Player.STATE_READY){vm.healthy(current);android.util.Log.i("SoraPlayer","Preparado")}
+                if(state==Player.STATE_READY){android.util.Log.i("SoraPlayer","Preparado")}
                 buffering=state==Player.STATE_BUFFERING
                 if(state==Player.STATE_ENDED){
                     save(true)
@@ -141,7 +142,7 @@ fun Screening(vm:EngineZero,item:SourceVideo){
     }
     LaunchedEffect(buffering,current){
         waiting=false
-        if(buffering){delay(8500);waiting=true}
+        if(buffering){delay(4500);waiting=true}
     }
     LaunchedEffect(ending){
         if(ending>0){delay(1000);if(player.playbackState!=Player.STATE_ENDED)ending=0 else if(ending==1){ending=0;vm.after(current)?.let{vm.play(current.show,it)}}else ending--}
@@ -154,7 +155,7 @@ fun Screening(vm:EngineZero,item:SourceVideo){
             if(!player.isPlaying)continue
             save()
             if(next!=null && vm.preload && !attempted && current.identity!="local" &&
-                player.duration-player.currentPosition in 1000L..180000L &&
+                player.duration-player.currentPosition in 2000L..70000L && player.totalBufferedDuration>=minOf(5000L,player.duration-player.currentPosition-500L) &&
                 (!vm.wifi || a.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered==false)){
                 attempted=true
                 val nextVideo=vm.prepare(current.show,next,prefer)?:continue
