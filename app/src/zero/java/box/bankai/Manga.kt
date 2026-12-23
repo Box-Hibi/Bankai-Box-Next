@@ -52,6 +52,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
 
 @Composable fun Manga(vm:EngineZero){
     val prefs=vm.prefs
+    val tried=remember{mutableSetOf<String>()}
     var webDialog by remember{mutableStateOf(false)}
     val webLoader=remember(vm){coil.ImageLoader.Builder(vm.app).okHttpClient(client).build()}
     DisposableEffect(webLoader){onDispose{webLoader.shutdown()}}
@@ -165,6 +166,17 @@ checkNotNull(pages(match))
             }
          }catch(e:Exception){
             ensureActive()
+            if(active!=null && chosen!=null && chosen.source!="web" && tried.size<3){
+                tried.add(chosen.id)
+                val alt=(results+vm.comics).firstOrNull{it.id !in tried && canonical(it.title)==canonical(chosen.title) && safe(it)}
+                if(alt!=null){
+                    val other=withTimeoutOrNull(8000){vm.cloudDetail(alt)}
+                    val same=other?.parts?.singleOrNull{it.season==active.season && (if(active.number!=null)it.number==active.number else canonical(it.title)==canonical(active.title))}
+                    if(other!=null && same!=null && safe(other)){
+                        work=other;detail=other;chapter=same;data=null;return@LaunchedEffect
+                    }
+                }
+            }
             android.util.Log.w("BankaiReader","Consulta: "+e.javaClass.simpleName)
             loadMessage=when{
                 e is TimeoutCancellationException -> "La colección tardó en responder."
@@ -247,7 +259,7 @@ checkNotNull(pages(match))
                             }
                         }
                         val start=book.parts.firstOrNull{it.id==saved}?:book.parts.firstOrNull()
-                        if(start!=null)Button({chapter=start},Modifier.fillMaxWidth().padding(top=12.dp),shape=shape){Text(if(saved==null)"Empezar a leer" else "Continuar lectura")}
+                        if(start!=null)Button({tried.clear();chapter=start},Modifier.fillMaxWidth().padding(top=12.dp),shape=shape){Text(if(saved==null)"Empezar a leer" else "Continuar lectura")}
                         if(other.isNotEmpty()){
                             val editions=(results+vm.comics+chosen).filter{canonical(it.title)==canonical(chosen.title)}.distinctBy{it.id}
                             val next=editions[(editions.indexOfFirst{it.id==chosen.id}+1)%editions.size]
@@ -257,7 +269,7 @@ checkNotNull(pages(match))
                         Text("Capítulos · "+book.parts.size,Modifier.padding(vertical=10.dp),fontWeight=FontWeight.Bold)
                     }
                     items(book.parts.filter{chapterFilter.isBlank()||it.title.contains(chapterFilter,true)}){ch->
-                        Row(Modifier.fillMaxWidth().background(slate,shape).clickable{chapter=ch}.padding(16.dp),verticalAlignment=Alignment.CenterVertically){
+                        Row(Modifier.fillMaxWidth().background(slate,shape).clickable{tried.clear();chapter=ch}.padding(16.dp),verticalAlignment=Alignment.CenterVertically){
                             Text(ch.title,Modifier.weight(1f),maxLines=2)
                             Icon(if(saved==ch.id)Icons.Rounded.Bookmark else Icons.Rounded.ChevronRight,null,tint=lilac)
                         }

@@ -109,7 +109,9 @@ fun Note(s:String){Text(s,color=muted,fontSize=13.sp,lineHeight=19.sp)}
 fun Poster(s:Show,m:Modifier){
     Box(m.clip(shape).background(Brush.linearGradient(listOf(Color(0xff274353),Color(0xff292149)))),contentAlignment=Alignment.Center){
         Text(s.title.take(1),color=mint.copy(.5f),fontSize=34.sp,fontWeight=FontWeight.Bold)
-        AsyncImage(s.art,s.title,Modifier.matchParentSize(),contentScale=ContentScale.Crop)
+        var failed by remember(s.art,s.id){mutableStateOf(s.art.isBlank())}
+        val backup by produceState<String?>(null,s.id,failed){if(failed)value=Hybrid.cover(Hybrid.info(s.id))}
+        AsyncImage(if(failed)backup else s.art,s.title,Modifier.matchParentSize(),contentScale=ContentScale.Crop,onError={failed=true})
     }
 }
 @Composable

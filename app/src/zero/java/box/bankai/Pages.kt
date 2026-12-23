@@ -33,6 +33,7 @@ fun Details(vm:EngineZero,s:Show){
     var target by remember(s.id){mutableStateOf<Episode?>(null)}
     target?.let{ep->EditionDialog(vm,s,ep){target=null}}
     val works=vm.choices
+    val meta by produceState<com.google.gson.JsonObject?>(null,s.id){value=Hybrid.info(s.id)}
     val episodes=remember(works){vm.episodes}
     var query by rememberSaveable{mutableStateOf("")}
     var newest by rememberSaveable{mutableStateOf(false)}
@@ -63,12 +64,13 @@ fun Details(vm:EngineZero,s:Show){
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Text(s.title,fontSize=21.sp,lineHeight=24.sp,fontWeight=FontWeight.Bold,maxLines=4,overflow=TextOverflow.Ellipsis)
                     Note(s.label)
+                    if(s.count<=0)meta?.get("episodes")?.takeUnless{it.isJsonNull}?.let{Note(it.asString+" episodios en catálogo")}
                     if(s.tags.isNotBlank())Text(s.tags.replace("|"," · "),color=mint,fontSize=13.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
                 }
             }}
         }
         item{
-            val desc=works.firstOrNull{it.summary.isNotBlank()}?.summary
+            val desc=works.firstOrNull{it.summary.isNotBlank()}?.summary?:meta?.get("synopsis")?.takeUnless{it.isJsonNull}?.asString
             var expanded by remember{mutableStateOf(false)}
             if(desc!=null)Text(desc,edge.padding(top=15.dp).clickable{expanded=!expanded},color=muted,fontSize=14.sp,maxLines=if(expanded)100 else 3,overflow=TextOverflow.Ellipsis)
             Column(edge,verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -80,7 +82,7 @@ fun Details(vm:EngineZero,s:Show){
                 else if(vm.opening || (vm.looking && episodes.isEmpty()))LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(vm.opening)Text(if(vm.refreshingLinks)"Actualizando enlaces del episodio…" else "Preparando video…",color=mint)
                 if(vm.playError.isNotBlank())Text(vm.playError,color=Color(0xffffb495))
-                if(!vm.looking && episodes.isEmpty())Note("Ficha de catálogo sin episodios confirmados en las fuentes consultadas.")
+                if(!vm.looking && episodes.isEmpty())Note("Sin episodios disponibles por ahora. Busca más ediciones para ampliar la consulta.")
                 if(!vm.opening)Row(verticalAlignment=Alignment.CenterVertically){
                     vm.retryTarget?.let{ep->TextButton({target=ep}){Text("Reintentar")}}
                     if(!vm.looking)TextButton({vm.open(s,true)}){Text("Buscar más ediciones")}
@@ -145,6 +147,11 @@ fun Preferences(vm:EngineZero){
             Text("LatAnime · Catálogo mixto",Modifier.weight(1f))
             Switch(vm.latAnime,{vm.latAnime=it;vm.prefs.edit().putBoolean("latAnime",it).apply()})
         }
+        var url by remember{mutableStateOf(vm.addon)}
+        val valid=url.isBlank() || runCatching{Hybrid.root(url)}.isSuccess
+        OutlinedTextField(url,{url=it.trim()},edge.fillMaxWidth(),singleLine=true,label={Text("Stremio · manifest.json HTTPS")},isError=!valid)
+        TextButton({vm.addon=url;vm.prefs.edit().putString("addon",url).apply()},enabled=valid && vm.addon!=url){Text(if(url.isBlank())"Desconectar" else "Guardar proveedor")}
+        Note("Opcional. Comparte la búsqueda con Cinemeta y el identificador del episodio con el proveedor. Solo enlaces HTTPS directos.")
         Heading("Reproducción")
         Text("Idioma inicial",edge)
         Pills(languageNames,languageNames[vm.defaultLanguage]){vm.defaultLanguage=languageNames.indexOf(it);vm.config()}
@@ -207,13 +214,7 @@ private fun EditionDialog(vm:EngineZero,s:Show,ep:Episode,close:()->Unit){
     var retry by remember{mutableIntStateOf(0)}
     LaunchedEffect(retry){
         busy=true
-        coroutineScope{
-            listOf(vm.language,1,2,0).distinct().filter{it in 0..2}.forEach{lang->
-                launch{vm.prepare(s,ep,lang)?.let{options[lang]=it}}
-            }
-        }
-        if(options.isEmpty())vm.prepare(s,ep,3)?.let{options[3]=it}
-        for(i in 0..3)vm.verified(s,ep,i)?.let{options[i]=it}
+        vm.discover(s,ep){i,item->options[i]=item}
         busy=false
     }
     androidx.compose.ui.window.Dialog(onDismissRequest=close,properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
