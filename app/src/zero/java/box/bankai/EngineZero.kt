@@ -281,6 +281,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
             }
             candidates.filter{it.parts.isNotEmpty() && it.source.startsWith("ext:") && (!it.source.contains(".latanime:") || latAnime)}.forEach(::publish)
             val addonJob=launch{attempt(6500){Hybrid.catalog(s,addon)}?.let(::publish)}
+            val priorStamp=cache.lastModified()
             val old=attempt{if(cache.length() in 1L..4000000L && System.currentTimeMillis()-cache.lastModified()<604800000)cache.readJson<Array<Work>>().toList() else emptyList()}.orEmpty()
             if(!deep){
                 old.filterNot{it.source.contains(".mundodonghua:") || (it.source.contains(".latanime:") && !latAnime) || (it.source.startsWith("addon:") && it.source!="addon:"+hash(addon))}.forEach(::publish)
@@ -321,7 +322,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                 }
                 addonJob.join()
                 val copy=choices.take(5)
-                if(copy.isNotEmpty())attempt{cache.writeJson(copy)}
+                if(copy.isNotEmpty() && (priorStamp==0L || copy!=old.take(5)))attempt{cache.writeJson(copy)}
             }finally{if(isActive)looking=false}
         }
     }
@@ -481,7 +482,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
         val start=System.currentTimeMillis()
         val jobs=mutableListOf<Job>()
         do{
-            val pool=choices.filter{ids.add(it.id)}
+            val pool=choices.filter{w->w.parts.any{episodeKey(it)==episodeKey(e.part)} && ids.add(w.id)}
             if(pool.isNotEmpty())jobs+=launch{resolve(s,e,language,emptySet(),pool,true)}
             for(i in 0..3)verified(s,e,i)?.let{onItem(i,it)}
             delay(120)
@@ -494,7 +495,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
         val id=key(s,e,lang)
         warmed[id]?.takeIf{System.currentTimeMillis()-it.first<240000}?.let{return it.second}
         val item=resolve(s,e,lang,emptySet())?:return null
-        if(warmed.size>4)warmed.clear()
+        if(warmed.size>24)warmed.clear()
         warmed[id]=System.currentTimeMillis() to item
         return item
     }

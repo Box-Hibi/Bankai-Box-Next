@@ -141,8 +141,14 @@ val part=if(active.pages.isNotEmpty() && active.pages.all{it.startsWith("https:/
                         }
                     }
                     pages(active) ?: run{
-                        val updated=p.details(chosen)
-                        check(safe(updated) && updated.id==chosen.id)
+                        val live=detail?.takeIf{it.id==chosen.id && it.details.isNotBlank()}?:chosen
+                        val updated=try{check(live.details.isNotBlank());p.details(live)}catch(t:Exception){
+                            ensureActive()
+                            val exact=p.list(chosen.title,1).works.filter{safe(it) && canonical(it.title)==canonical(chosen.title)}
+                            val hit=exact.firstOrNull{it.id==chosen.id}?:exact.singleOrNull()?:throw t
+                            p.details(hit)
+                        }
+                        check(safe(updated) && updated.source==chosen.source && (updated.id==chosen.id || canonical(updated.title)==canonical(chosen.title)))
                         val match=updated.parts.firstOrNull{it.id==active.id}
                             ?:updated.parts.singleOrNull{it.season==active.season && active.number!=null && it.number==active.number}
                             ?:updated.parts.singleOrNull{it.season==active.season && canonical(it.title)==canonical(active.title)}
@@ -170,14 +176,20 @@ checkNotNull(pages(match))
                 tried.add(chosen.id)
                 val alt=(results+vm.comics).firstOrNull{it.id !in tried && canonical(it.title)==canonical(chosen.title) && safe(it)}
                 if(alt!=null){
-                    val other=withTimeoutOrNull(8000){vm.cloudDetail(alt)}
+                    val other=runCatching{withTimeoutOrNull(9500){
+                        vm.cloudDetail(alt)?.takeIf{it.parts.isNotEmpty()}?:withContext(Dispatchers.IO){
+                            val lib=options.firstOrNull{alt.source.startsWith("ext:"+it.pkg+":")}
+                            lib?.let{vm.library(it,alt.source)?.details(alt)}
+                        }
+                    }}.getOrNull()
+                    ensureActive()
                     val same=other?.parts?.singleOrNull{it.season==active.season && (if(active.number!=null)it.number==active.number else canonical(it.title)==canonical(active.title))}
                     if(other!=null && same!=null && safe(other)){
                         work=other;detail=other;chapter=same;data=null;return@LaunchedEffect
                     }
                 }
             }
-            android.util.Log.w("BankaiReader","Consulta: "+e.javaClass.simpleName)
+            android.util.Log.w("BankaiReader","Consulta: "+e.javaClass.simpleName+" "+e.stackTrace.firstOrNull{it.className.startsWith("box.bankai")}?.lineNumber)
             loadMessage=when{
                 e is TimeoutCancellationException -> "La colección tardó en responder."
                 active!=null -> "La colección no entregó páginas para este capítulo."
