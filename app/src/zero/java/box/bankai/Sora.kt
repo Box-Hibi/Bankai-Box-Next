@@ -141,7 +141,7 @@ fun Discover(vm:EngineZero){
         val lists=listOf(vm.dubs)+vm.rails.values+listOf(vm.live,vm.season,vm.fresh)
         (0..80).flatMap{i->lists.mapNotNull{it.getOrNull(i)}}.distinctBy{it.id}.filter{it.released()}
     }
-    val picks=queue.filter{vm.recommend(it)}.distinctBy{canonical(it.title)}.take(7)
+    val picks=queue.filter{vm.recommend(it)}.sortedByDescending{it.score.coerceAtMost(9.0)+(if(it.year in 2016..java.time.Year.now().value)1.0 else 0.0)+(if(it.tags.split("|").any{tag->tag in setOf("Romance","Isekai","Fantasía","Comedia")})1.0 else 0.0)}.distinctBy{canonical(it.title)}.take(7)
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=32.dp)){
         if(picks.isNotEmpty())item{
             val pages=rememberPagerState{picks.size}

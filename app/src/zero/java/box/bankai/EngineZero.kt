@@ -177,13 +177,13 @@ class EngineZero(val app:Application):AndroidViewModel(app){
         }
     }
     fun canWarm()=preload && (!wifi || app.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered==false)
-    private var pending:Pair<String,Deferred<SourceVideo?>>?=null
+    private var pending:Pair<String,Job>?=null
     fun prime(s:Show,e:Episode){
         val lang=language
         val id=key(s,e,lang)
         if(pending?.first==id && pending?.second?.isActive==true)return
         pending?.second?.cancel()
-        pending=id to viewModelScope.async{prepare(s,e,lang)}
+        pending=id to viewModelScope.launch{scanEpisode(s,e)}
     }
     fun forgetReader(e:Extension){clients.keys.filter{it.startsWith("ext:"+e.pkg+":")}.forEach{clients.remove(it)}}
     suspend fun library(ext:Extension,source:String?=null)=attempt(18000){
@@ -290,7 +290,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
             }
             val cache=File(app.filesDir,"shows/"+hash(s.id))
             fun publish(w:Work){
-                if(w.parts.isNotEmpty() && safe(w) && (!w.source.contains(".latanime:") || latAnime)){
+                if(w.parts.isNotEmpty() && safe(w) && !(s.format=="TV" && w.parts.size==1 && s.count>1 && (w.source.contains(".doramasflix:") || w.source.contains(".doramasyt:"))) && (!w.source.contains(".latanime:") || latAnime)){
                     foundWorks=(foundWorks.filterNot{it.id==w.id}+w).sortedBy{audioRank(it.title,language)}
                     report(foundWorks)
                 }
@@ -327,7 +327,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                                 for(term in queries.filter{it.isNotBlank()}.distinct().take(if(deep)4 else 2)){
                                     rows=(rows+runCatching{p.list(term,1).works.filter{safe(it) && editionName(it.title) in names}}.getOrDefault(emptyList())).distinctBy{it.id}
                                     ensureActive()
-                                    if(rows.isNotEmpty() && (language!=1 || rows.any{langOf(it.title)==1} || ext.name in listOf("AnimeLatinoHD","SoloLatino")))break
+                                    if(rows.isNotEmpty() && (!deep || language!=1 || rows.any{langOf(it.title)==1} || ext.name in listOf("AnimeLatinoHD","SoloLatino")))break
                                 }
                                 rows
                             }
@@ -394,10 +394,16 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                                                         else->-1
                                                     }
                                                     val targets=if(scan)(listOf(lang,declared)+data.audios.orEmpty().map{langOf(it.language)}).filter{it>=0}.distinct().let{if(data.audios.isNullOrEmpty())listOf(lang) else it} else listOf(lang)
-                                                    for(t in targets){
+                                                    val remaining=targets.toMutableList()
+                                                    val tested=mutableSetOf<Int>()
+                                                    while(remaining.isNotEmpty()){
+                                                        val t=remaining.removeAt(0)
+                                                        if(!tested.add(t))continue
                                                         if(winner.isCompleted)break
                                                         val candidate=SourceVideo(s,ep,data,identity,t)
-                                                        val observed=checks.withPermit{if(winner.isCompleted)null else attempt(6500){verifyEdition(app,candidate,declared)}}?:continue
+                                                        val embedded=mutableSetOf<Int>()
+                                                        val observed=checks.withPermit{if(winner.isCompleted)null else attempt(6500){verifyEdition(app,candidate,declared,embedded)}}?:continue
+                                                        if(scan)remaining.addAll(embedded.filter{it!=observed && it !in tested})
                                                         if(observed!=t && data.audios.orEmpty().any{langOf(it.language)==t})continue
                                                         val result=candidate.copy(language=observed)
                                                         if(warmed.size>48)warmed.clear()
@@ -453,8 +459,6 @@ class EngineZero(val app:Application):AndroidViewModel(app){
         starting=viewModelScope.launch{
             try{
                 val id=key(s,e,lang)
-                val task=pending?.takeIf{it.first==id}?.second
-                if(task!=null && task.isActive && !retry)withTimeoutOrNull(1200){task.join()}
                 pending?.second?.cancel();pending=null
                 val cached=warmed.remove(id)?.takeIf{System.currentTimeMillis()-it.first<240000}?.second
                 val first=if(cached!=null && cached.identity !in rejected)cached else resolve(s,e,lang,rejected.toSet())
@@ -504,19 +508,27 @@ class EngineZero(val app:Application):AndroidViewModel(app){
         return if(i<0)null else all.getOrNull(i+1)
     }
     suspend fun discover(s:Show,e:Episode,onItem:(Int,SourceVideo)->Unit)=coroutineScope{
-        val existing=pending?.takeIf{it.first==key(s,e,language)}?.second
-        if(existing==null)pending?.second?.cancel()
+        prime(s,e)
+        val session=pending?.second?:return@coroutineScope
+        try{
+            while(session.isActive){
+                for(i in 0..4)verified(s,e,i)?.let{onItem(i,it)}
+                delay(90)
+            }
+            for(i in 0..4)verified(s,e,i)?.let{onItem(i,it)}
+            if((0..4).none{verified(s,e,it)!=null} && episodes.size<=1)blocked[s.id]=System.currentTimeMillis()+90000
+        }finally{session.cancel()}
+    }
+    private suspend fun scanEpisode(s:Show,e:Episode)=coroutineScope{
         val ids=mutableSetOf<String>()
         val start=System.currentTimeMillis()
         val jobs=mutableListOf<Job>()
         do{
             val pool=choices.filter{w->w.parts.any{episodeKey(it)==episodeKey(e.part)} && ids.add(w.id)}
             if(pool.isNotEmpty())jobs+=launch{resolve(s,e,language,emptySet(),pool,true)}
-            for(i in 0..4)verified(s,e,i)?.let{onItem(i,it)}
             delay(120)
         }while((looking || jobs.any{it.isActive}) && System.currentTimeMillis()-start<17500)
         jobs.forEach{it.cancel()}
-        for(i in 0..4)verified(s,e,i)?.let{onItem(i,it)}
     }
     fun verified(s:Show,e:Episode,lang:Int)=warmed[key(s,e,lang)]?.takeIf{System.currentTimeMillis()-it.first<240000 && it.second.identity !in rejected}?.second
     suspend fun prepare(s:Show,e:Episode,lang:Int):SourceVideo?{

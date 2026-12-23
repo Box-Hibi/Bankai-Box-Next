@@ -43,11 +43,12 @@ fun Details(vm:EngineZero,s:Show){
     }
     val record=vm.progress.firstOrNull{it.show.id==s.id}
     val resume=record?.let{r->episodes.indexOfFirst{episodeKey(it.part)==r.key}.takeIf{it>=0}?.let{episodes.getOrNull(it+if(r.done)1 else 0)}} ?: episodes.firstOrNull()
-    LaunchedEffect(s.id,resume?.part?.id,vm.language,vm.preload,vm.wifi,vm.opening){
-        val target=resume?:return@LaunchedEffect
+    LaunchedEffect(s.id,resume?.part?.id,vm.language,vm.preload,vm.wifi,vm.opening,target){
+        if(target!=null)return@LaunchedEffect
+        val warmEpisode=resume?:return@LaunchedEffect
         if(vm.opening || !vm.canWarm())return@LaunchedEffect
         delay(220)
-        vm.prime(s,target)
+        vm.prime(s,warmEpisode)
     }
     Row(edge.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         IconButton({vm.back()}){Icon(Icons.Rounded.ArrowBack,"Volver")}

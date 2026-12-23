@@ -215,7 +215,7 @@ fun Screening(vm:EngineZero,item:SourceVideo){
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-internal suspend fun verifyEdition(ctx:Context,item:SourceVideo,declared:Int):Int?=withContext(Dispatchers.Main.immediate){
+internal suspend fun verifyEdition(ctx:Context,item:SourceVideo,declared:Int,alternates:MutableSet<Int>):Int?=withContext(Dispatchers.Main.immediate){
     val lang=item.language
     val ext=item.data.audios.orEmpty().indexOfFirst{langOf(it.language)==lang}
     val p=ExoPlayer.Builder(ctx,DefaultRenderersFactory(ctx).setEnableDecoderFallback(true))
@@ -239,6 +239,14 @@ internal suspend fun verifyEdition(ctx:Context,item:SourceVideo,declared:Int):In
             val tracks=p.currentTracks
             val audio=tracks.groups.firstOrNull{it.type==C.TRACK_TYPE_AUDIO && it.isSelected}?:return@withTimeoutOrNull null
             val i=(0 until audio.length).firstOrNull{audio.isTrackSelected(it) && audio.isTrackSupported(it)}?:return@withTimeoutOrNull null
+            if(ext<0 && p.playerError==null && tracks.isTypeSupported(C.TRACK_TYPE_VIDEO)){
+                for(group in tracks.groups.filter{it.type==C.TRACK_TYPE_AUDIO}){
+                    for(j in 0 until group.length)if(group.isTrackSupported(j)){
+                        val code=langOf(group.getTrackFormat(j).language.orEmpty())
+                        if(code>=0)alternates.add(code)
+                    }
+                }
+            }
             val tag=audio.getTrackFormat(i).language.orEmpty().lowercase()
             val code=langOf(tag)
             val actual=when{
