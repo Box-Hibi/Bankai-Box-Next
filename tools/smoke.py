@@ -89,15 +89,20 @@ try:
         time.sleep(2)
     print("Obras",[t[:30] for t,_ in rows if t][:26])
     if any(t.upper()=="ONE PIECE" for t,_ in rows):
-        tap("ONE PIECE") 
+        tap("ONE PIECE")
+        tap("Guardar lectura")
         for _ in range(9):
             rows=screen()
             if any(t=="Empezar a leer" for t,_ in rows):
                 tap("Empezar a leer")
-                for _ in range(14):
-                    time.sleep(2)
-                    if "Imagen cargada" in adb("logcat -d -s BankaiReader:I"):break
-                print("capítulo abierto", "Imagen cargada" in adb("logcat -d -s BankaiReader:I"),flush=True)
+                time.sleep(16)
+                tap("Pantalla completa")
+                time.sleep(1)
+                if any(t.upper()=="GOT IT" for t,_ in screen()):tap("GOT IT")
+                assert not any(t in ("Volver al catálogo","Mi lista","Abrir en navegador") for t,_ in screen())
+                adb("input","keyevent","KEYCODE_BACK")
+                time.sleep(1)
+                print("Visor de One Piece",adb("logcat -d -s BankaiReader:I").splitlines()[-2:],flush=True)
                 break
             time.sleep(2)
         print("Estado lector",[t[:40] for t,_ in screen() if t][:15])
@@ -122,21 +127,42 @@ try:
                         before=adb("logcat -d -s BankaiReader:I").count("Imagen cargada")
                         tap("Empezar a leer")
                         time.sleep(12)
-                        print("Segunda lectura",adb("logcat -d -s BankaiReader:I").count("Imagen cargada")>before)
+                        print("Segunda lectura",[t[:32] for t,_ in screen() if t][:17],flush=True)
                         break
+    for _ in range(2):
+        if any(t=="Volver al catálogo" for t,_ in screen()):tap("Volver al catálogo")
+    tap("Mi lista")
+    if not any(t=="Lecturas" for t,_ in screen()):tap("Mis listas")
+    tap("Lecturas")
+    library=screen()
+    print("Lecturas guardadas",[t[:32] for t,_ in library if t][:18],flush=True)
+    assert any(t.lower()=="one piece" for t,_ in library),"No se conservó el capítulo"
+    shot("Lecturas")
+    tap("ONE PIECE")
+    for _ in range(7):
+        if any(t=="Volver al catálogo" for t,_ in screen()) and any(t=="Abrir en navegador" or t.startswith("Página ") for t,_ in screen()):break
+        time.sleep(2)
+    else:raise RuntimeError("No se pudo retomar el capítulo de One Piece")
+    print("Retomar capítulo OK",flush=True)
     tap("Ajustes")
     shot("Ajustes")
     tap("Inicio")
     tap("Mi lista")
+    if any(t=="Mis listas" and b for t,b in screen()) and not any(t=="Favoritos" for t,_ in screen()):tap("Mis listas")
     tap("Favoritos")
     tap("Naruto")
+    tap("Ver episodios")
     for _ in range(6):
         if any(t=="Reproducir" for t,_ in screen()):
             tap("Reproducir")
             for _ in range(12):
                 time.sleep(3)
                 if "Preparado" in adb("logcat -d -s SoraPlayer:I"):break
-            print("Video preparado", "Preparado" in adb("logcat -d -s SoraPlayer:I"),flush=True)
+            ready="Preparado" in adb("logcat -d -s SoraPlayer:I")
+            print("Video preparado",ready,flush=True)
+            if not ready:
+                print("Estado de reproducción",[t[:65] for t,_ in screen() if t][:20])
+                print("::warning::El proveedor no preparó el video en 36 segundos")
             break
         time.sleep(3)
     else:print("Sin video de prueba",flush=True)

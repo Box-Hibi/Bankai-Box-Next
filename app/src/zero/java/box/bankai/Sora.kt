@@ -60,7 +60,20 @@ fun Sora(vm:EngineZero){
     LaunchedEffect(vm.issue){if(vm.issue.isNotEmpty()){val t=vm.issue;vm.issue="";snack.currentSnackbarData?.dismiss();snack.showSnackbar(t)}}
     Box(Modifier.fillMaxSize().background(ink)){
         if(video!=null)key(video.identity,video.data.id){Screening(vm,video)}
-        else Column(Modifier.fillMaxSize().safeDrawingPadding()){
+        else if(vm.opening && current!=null)Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center){
+            Poster(current,Modifier.fillMaxSize())
+            Box(Modifier.matchParentSize().background(Color.Black.copy(.76f)))
+            Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(18.dp)){
+                CircularProgressIndicator(color=mint)
+                var elapsed by remember{mutableIntStateOf(0)}
+                LaunchedEffect(current.id){while(true){delay(1000);elapsed++}}
+                Text(current.title,Modifier.padding(horizontal=24.dp),maxLines=2,fontWeight=FontWeight.Bold)
+                Text(when{elapsed<3->"Preparando video…";elapsed<8->"Comprobando enlaces…";else->"La fuente tarda en responder…"},color=mint)
+                LinearProgressIndicator(Modifier.width(160.dp))
+                TextButton({vm.back()}){Text("Cancelar")}
+            }
+        }
+        else Column(if(vm.immersive)Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()){
             if(current!=null)holder.SaveableStateProvider("detail"+current.id){Details(vm,current)}
             else{
                 if(vm.page==0)Row(edge.fillMaxWidth().height(62.dp),verticalAlignment=Alignment.CenterVertically){
@@ -83,7 +96,7 @@ fun Sora(vm:EngineZero){
                         }
                     }
                 }
-                NavigationBar(modifier=Modifier.padding(10.dp,5.dp).clip(RoundedCornerShape(26.dp)).height(69.dp),containerColor=slate,windowInsets=WindowInsets(0)){
+                if(!vm.immersive)NavigationBar(modifier=Modifier.padding(10.dp,5.dp).clip(RoundedCornerShape(26.dp)).height(69.dp),containerColor=slate,windowInsets=WindowInsets(0)){
                     val icons=listOf(Icons.Rounded.Home,Icons.Rounded.Search,Icons.Rounded.Bookmarks,Icons.Rounded.MenuBook,Icons.Rounded.Tune)
                     listOf("Inicio","Buscar","Mi lista","Manga","Ajustes").forEachIndexed{slot,label->
                         val i=listOf(0,1,2,4,3)[slot]
@@ -109,7 +122,9 @@ fun Note(s:String){Text(s,color=muted,fontSize=13.sp,lineHeight=19.sp)}
 fun Poster(s:Show,m:Modifier){
     Box(m.clip(shape).background(Brush.linearGradient(listOf(Color(0xff274353),Color(0xff292149)))),contentAlignment=Alignment.Center){
         Text(s.title.take(1),color=mint.copy(.5f),fontSize=34.sp,fontWeight=FontWeight.Bold)
-        AsyncImage(s.art,s.title,Modifier.matchParentSize(),contentScale=ContentScale.Crop)
+        var original by remember(s.art){mutableStateOf(false)}
+        val url=remember(s.art){if("cdn.myanimelist.net/images/anime/" in s.art && s.art.matches(Regex(""".*[0-9]\.jpg""")))s.art.dropLast(4)+"l.jpg" else s.art.replace("s4.anilist.co/file/anilistcdn/media/anime/cover/medium/","s4.anilist.co/file/anilistcdn/media/anime/cover/large/")}
+        AsyncImage(if(original)s.art else url,s.title,Modifier.matchParentSize(),contentScale=ContentScale.Crop,onError={original=true})
     }
 }
 @Composable
@@ -120,7 +135,7 @@ fun CardFor(vm:EngineZero,s:Show,m:Modifier){
             if(s.score>0)Text("★ "+s.score,Modifier.padding(8.dp).clip(CircleShape).background(ink.copy(.87f)).padding(horizontal=9.dp,vertical=4.dp),fontSize=11.sp,color=mint,fontWeight=FontWeight.Bold)
         }
         Text(s.title,fontWeight=FontWeight.SemiBold,maxLines=2,minLines=2,overflow=TextOverflow.Ellipsis,fontSize=14.sp,lineHeight=17.sp)
-        Note(s.format+if(s.year>0)"  ·  "+s.year else "")
+        Note(if(vm.confirmed.any{it.id==s.id})"Con episodios" else "Disponibilidad por verificar")
     }
 }
 @Composable
@@ -134,7 +149,8 @@ fun Rail(vm:EngineZero,name:String,rows:List<Show>){
 
 @Composable
 fun Discover(vm:EngineZero){
-    val picks=vm.rails.values.firstOrNull().orEmpty().filter{it.status!="Próximamente"}.take(7).ifEmpty{vm.live.take(7)}
+    val popular=remember(vm.confirmed,vm.hidden){vm.confirmed.filter{it.id !in vm.hidden && it.art.isNotBlank()}.sortedByDescending{it.score}}
+    val picks=(popular.filter{it.year>=2021}+popular).filter{it.status!="Próximamente" && it.art.isNotBlank() && it.title.length<49}.distinctBy{it.id}.take(7)
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=32.dp)){
         if(picks.isNotEmpty())item{
             val pages=rememberPagerState{picks.size}
@@ -179,14 +195,19 @@ fun Discover(vm:EngineZero){
         }
         item{
             LazyRow(contentPadding=PaddingValues(18.dp,12.dp),horizontalArrangement=Arrangement.spacedBy(9.dp)){
-                items(vm.genres){g->OutlinedButton({vm.filter=g;vm.page=1}){Text(g)}}
+                items(vm.genres){g->OutlinedButton({vm.browseGenre(g)}){Text(g)}}
             }
         }
-        item{Rail(vm,"Temporada actual",vm.season)}
-        item{Rail(vm,"Para descubrir",vm.live)}
-        item{Rail(vm,"Selección latina",vm.dubs)}
-        item{Rail(vm,"Recién actualizados",vm.fresh)}
-        vm.rails.forEach{(label,rows)->item{Rail(vm,label,rows)}}
+        item{Rail(vm,"Mejor valorados",popular)}
+        item{Rail(vm,"Anime reciente",popular.filter{it.year>=2023}.distinctBy{it.id}.sortedByDescending{it.year})}
+        item{Rail(vm,"En emisión",popular.filter{it.status=="En emisión"})}
+        item{Rail(vm,"Selección latina",vm.dubs.filter{it in popular})}
+        item{Rail(vm,"Con episodios",vm.confirmed.filter{it.id !in vm.hidden})}
+        vm.genres.forEach{genre->
+            val titles=popular.filter{genre in it.tags.split('|')}
+            if(titles.size>=4)item{Rail(vm,genre,titles)}
+        }
+        if(popular.isEmpty())item{TextButton({vm.reload()},edge){Text("Actualizar catálogo")}}
     }
 }
 
@@ -206,10 +227,12 @@ fun Search(vm:EngineZero){
     var limit by rememberSaveable{mutableIntStateOf(54)}
     var rows by remember{mutableStateOf(listOf<Show>())}
     val grid=androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    var applied by rememberSaveable{mutableIntStateOf(0)}
+    LaunchedEffect(vm.genreToken){if(applied!=vm.genreToken){applied=vm.genreToken;q="";kind="";status="";year=""}}
     LaunchedEffect(q,vm.filter,kind,status,year){limit=54;grid.scrollToItem(0)}
     LaunchedEffect(vm.ready,q,vm.filter,kind,status,year,limit){
         delay(130)
-        rows=vm.find(q,vm.filter,kind,status,year,limit)
+        rows=vm.find(q,vm.filter,kind,status,year,limit).filterNot{it.id in vm.hidden}
     }
     Column{
         Heading("Explorar anime")

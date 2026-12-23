@@ -14,17 +14,41 @@ async function feed(kind){
  }
  return all
 }
+// Public lists only. Work lookups never allocate R2 objects.
+async function readSnapshot(env,key){
+ const list=key==="v3.2:anime"||key==="v3.2:book"
+ if(!list)return null
+ try{
+  const cached=await env.INDEX.get(key,"json")
+  if(cached?.rows?.length)return cached
+ }catch{}
+ if(!env.CATALOG_R2)return null
+ try{
+  const obj=await env.CATALOG_R2.get("catalog/"+key+".json")
+  const value=await obj?.json()
+  if(Array.isArray(value?.rows)&&value.rows.length&&Number.isFinite(value.at))return value
+ }catch{}
+ return null
+}
+async function saveSnapshot(env,key,rows){
+ if(!rows.length || (key!=="v3.2:anime"&&key!=="v3.2:book"))return
+ const body=JSON.stringify({rows,at:Date.now()})
+ const tasks=[async()=>env.INDEX.put(key,body,{expirationTtl:86400})]
+ if(env.CATALOG_R2)tasks.push(async()=>env.CATALOG_R2.put("catalog/"+key+".json",body,{httpMetadata:{contentType:"application/json"}}))
+ const status=await Promise.allSettled(tasks.map(t=>t()))
+ if(status.some(s=>s.status==="rejected"))console.warn("Fallo al guardar la copia de catálogo",key)
+}
 async function route(path,env,ctx){
  const match=path.match(/^\/v3\/(anime|book|work\/[0-9a-f]{64})$/)
  if(!match)return new Response(null,{status:404})
  const id=match[1],key="v3.2:"+id
  try{
-  const stale=await env.INDEX.get(key,"json")
+  const stale=await readSnapshot(env,key)
   if(stale&&Date.now()-stale.at<1800000)return Response.json(stale.rows)
   try{
    const rows=id.startsWith("work/")?(await supa("id=eq."+id.slice(5)+"&select=entry")).map(x=>x.entry).filter(x=>x.parts?.length).map(w=>({...w,parts:w.parts.map(p=>({video:"",pages:[],subtitle:"",date:"",pageList:"",season:1,...p}))})):await feed(id)
    if(!rows.length)return Response.json(stale?.rows||[])
-   if(!id.startsWith("work/"))ctx.waitUntil(env.INDEX.put(key,JSON.stringify({rows,at:Date.now()}),{expirationTtl:86400}))
+   if(!id.startsWith("work/"))ctx.waitUntil(saveSnapshot(env,key,rows))
    return Response.json(rows,{headers:{"Cache-Control":"public, max-age=900"}})
   }catch{if(stale)return Response.json(stale.rows);throw Error()}
  }catch{return Response.json([],{status:503})}

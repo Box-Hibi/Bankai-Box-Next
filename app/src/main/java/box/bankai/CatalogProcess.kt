@@ -40,7 +40,10 @@ class CatalogProcess:ContentProvider(){
         app.assets.open("directory.json").bufferedReader().use{json.fromJson(it,Array<Extension>::class.java)}
             .associateBy{it.pkg}
     }
-    override fun onCreate()=true
+    override fun onCreate():Boolean{
+        if(android.os.Build.VERSION.SDK_INT>=28)runCatching{android.webkit.WebView.setDataDirectorySuffix("bankai_catalog")}
+        return true
+    }
     override fun getType(uri:Uri)="application/octet-stream"
     override fun insert(uri:Uri,values:ContentValues?):Uri?=null
     override fun query(uri:Uri,projection:Array<out String>?,selection:String?,args:Array<out String>?,order:String?):Cursor?=null
