@@ -1,5 +1,10 @@
 package box.bankai
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -40,12 +45,15 @@ private fun category(w:Work):String{
 }
 private fun Work.inGroup(g:String)=g=="Todo" || category(this)==g || (g=="Webtoon" && (source.contains(".webtoons:") || tags.any{it.contains("webtoon",true)}))
 private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Builder(vm.app).data(url).apply{
-    if(source.contains(".inmanga:"))setHeader("Referer","https://inmanga.com/")
+    if(part.edition!="bankai-web" && source.contains(".inmanga:"))setHeader("Referer","https://inmanga.com/")
     part.headers.orEmpty().forEach{(h,v)->runCatching{setHeader(h,v)}}
 }.size(vm.app.resources.displayMetrics.widthPixels.coerceIn(640,1440),4096).build()
 
 @Composable fun Manga(vm:EngineZero){
     val prefs=vm.prefs
+    var webDialog by remember{mutableStateOf(false)}
+    val webLoader=remember(vm){coil.ImageLoader.Builder(vm.app).okHttpClient(client).build()}
+    DisposableEffect(webLoader){onDispose{webLoader.shutdown()}}
     val options=vm.libraries
     var q by rememberSaveable{mutableStateOf("")}
     var group by rememberSaveable{mutableStateOf("Todo")}
@@ -70,9 +78,14 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
         val pkg=options.firstOrNull{it.name==selected}?.pkg
         if(page>1)emptyList() else vm.comics.filter{it.inGroup(group) && (pkg==null || it.source.startsWith("ext:"+pkg+":")) && (term.isEmpty() || canonical(it.title).contains(term))}
     }
-    fun previous(){if(chapter!=null){chapter=null;data=null}else{work=null;detail=null;chapterFilter=""}}
+    fun previous(){if(chapter!=null){chapter=null;data=null;if(work?.source=="web"){work=null;detail=null}}else{work=null;detail=null;chapterFilter=""}}
     BackHandler(chosen!=null){previous()}
     LaunchedEffect(options,q,group,selected,page,retry,chosen,active,if(chosen==null)cached.size else 0){
+        if(chosen?.source=="web"){
+            loading=false;problem=false
+            detail=chosen;data=active
+            return@LaunchedEffect
+        }
         if(options.isEmpty())return@LaunchedEffect
         problem=false;loading=true;loadMessage=""
         try{
@@ -111,7 +124,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                     ensureActive();check(safe(full)&&full.parts.isNotEmpty());detail=full
                 }else{
                     data=null
-                    val part=withTimeout(30000){withContext(Dispatchers.IO){
+                    val part=try{withTimeout(30000){withContext(Dispatchers.IO){
                         val p=checkNotNull(vm.library(ext,chosen.source))
                         suspend fun pages(ch:Part):Part?{
                         if(ch.pages.isNotEmpty() && ch.pages.all{it.startsWith("https://")})return ch
@@ -134,6 +147,15 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                         checkNotNull(pages(match))
                     }
                 }}
+                    }catch(failure:Exception){
+                        ensureActive()
+                        if(!prefs.getBoolean("universalFallback",true))throw failure
+                        val url=runCatching{checked(active.pageList)}.getOrNull()?:throw failure
+                        val rule=prefs.getString("webRule:"+url.host,"").orEmpty()
+                        val web=withContext(Dispatchers.IO){UniversalReader.load(url.toString(),rule,android.os.Build.VERSION.SDK_INT>=31)}
+                        if(web.pages.isEmpty())throw failure
+                        active.copy(pages=web.pages,headers=null,edition="bankai-web")
+                    }
                     ensureActive();check(part.pages.isNotEmpty());data=part
                 }
             }
@@ -150,7 +172,13 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
     }
     Column(Modifier.fillMaxSize()){
         if(chosen==null){
-            Heading("Biblioteca manga")
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Box(Modifier.weight(1f)){Heading("Biblioteca manga")}
+            TextButton({webDialog=true}){Text("Abrir enlace")}
+        }
+        if(webDialog)WebEntry(vm,{webDialog=false}){book,part->
+            webDialog=false;work=book;detail=book;chapter=part;data=part;problem=false;loading=false
+        }
             OutlinedTextField(q,{q=it.take(90);page=1},edge.fillMaxWidth(),placeholder={Text("Buscar en todas las colecciones",fontSize=13.sp)},singleLine=true,shape=shape,leadingIcon={Icon(Icons.Rounded.Search,null)},trailingIcon={IconButton({filters=!filters}){Icon(Icons.Rounded.Tune,"Colecciones")}})
             Pills(listOf("Todo","Manga","Manhwa","Manhua","Webtoon","Cómic"),group){group=it;page=1}
             if(filters){
@@ -233,7 +261,9 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                 }
             }else if(!loading && !problem)data?.let{part->
                 key(part.id,horizontal){
-                    val k="page:"+chosen.id+":"+part.id
+                    val web=chosen.source=="web" || part.edition=="bankai-web"
+                val loader=if(web)webLoader else vm.app.imageLoader
+                val k="page:"+chosen.id+":"+part.id
                     val pos=prefs.getInt(k,0).coerceIn(part.pages.indices)
                     val scroll=rememberLazyListState(pos) 
                     val pager=androidx.compose.foundation.pager.rememberPagerState(initialPage=pos){part.pages.size}
@@ -242,7 +272,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                     LaunchedEffect(current){
                         prefs.edit().putString("read:"+chosen.id,active.id).putLong("seen:"+chosen.id,System.currentTimeMillis()).putInt(k,current).apply()
                         if(vm.canWarm())for(url in part.pages.drop(current+1).take(2)){
-                            vm.app.imageLoader.execute(chosen.readerImage(vm,url,part))
+                            loader.execute(chosen.readerImage(vm,url,part))
                         }
                     }
                     Row(edge.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -257,7 +287,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                             var fallback by remember(url){mutableStateOf(false)}
                             var failed by remember(url){mutableStateOf(false)}
                             LaunchedEffect(url,fallback){
-                                if(fallback)permits.withPermit{
+                                if(fallback && !web)permits.withPermit{
                                     try{
                                         val ext=options.first{chosen.source.startsWith("ext:"+it.pkg+":")}
                                         val p=checkNotNull(vm.library(ext,chosen.source))
@@ -266,7 +296,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                                 }
                             }
                             val model=remember(url,local){chosen.readerImage(vm,url,part).newBuilder().data(local?:url).build()}
-                            coil.compose.SubcomposeAsyncImage(model,"Página de lectura",Modifier.fillMaxWidth().heightIn(min=110.dp),
+                            coil.compose.SubcomposeAsyncImage(model,"Página de lectura",Modifier.fillMaxWidth().heightIn(min=110.dp),imageLoader=loader,
                                 contentScale=if(horizontal)ContentScale.Fit else ContentScale.FillWidth,
                                 loading={Box(Modifier.height(160.dp),contentAlignment=Alignment.Center){CircularProgressIndicator()}},
                                 error={
@@ -275,13 +305,33 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                                 },
                                 onError={state->
                                     android.util.Log.w("BankaiReader","Imagen no disponible "+state.result.throwable.javaClass.simpleName+" "+(Regex("""\b[45]\d\d\b""").find(state.result.throwable.message.orEmpty())?.value?:""))
-                                    fallback=true
+                                    if(web)failed=true else fallback=true
                                 },
                                 onSuccess={android.util.Log.i("BankaiReader","Imagen cargada")})
                         }
                     }
-                    if(horizontal)androidx.compose.foundation.pager.HorizontalPager(state=pager,modifier=Modifier.fillMaxSize()){sheet(part.pages[it])}
-                    else LazyColumn(state=scroll){items(part.pages){url->sheet(url)}}
+                    var scale by remember{mutableFloatStateOf(1f)}
+                    var offset by remember{mutableStateOf(Offset.Zero)}
+                    val transform=rememberTransformableState{factor,pan,_->
+                        scale=(scale*factor).coerceIn(1f,4f)
+                        offset=if(scale==1f)Offset.Zero else offset+pan
+                    }
+                    Box(Modifier.fillMaxSize().clipToBounds()
+                        .pointerInput(part.id){detectTapGestures(onDoubleTap={
+                            scale=if(scale>1f)1f else 2f
+                            offset=Offset.Zero
+                        })}
+                        .transformable(state=transform,canPan={scale>1f})
+                        .graphicsLayer{
+                            scaleX=scale;scaleY=scale
+                            val x=size.width*(scale-1f)/2
+                            val y=size.height*(scale-1f)/2
+                            translationX=offset.x.coerceIn(-x,x)
+                            translationY=offset.y.coerceIn(-y,y)
+                        }){
+                        if(horizontal)androidx.compose.foundation.pager.HorizontalPager(state=pager,modifier=Modifier.fillMaxSize(),userScrollEnabled=scale==1f,beyondViewportPageCount=1){sheet(part.pages[it])}
+                        else LazyColumn(state=scroll,userScrollEnabled=scale==1f){items(part.pages){url->sheet(url)}}
+                    }
                 }
             }
         }

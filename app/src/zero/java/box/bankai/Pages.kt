@@ -160,6 +160,8 @@ fun Preferences(vm:EngineZero){
         setting("Precargar solo en redes sin coste medido",vm.wifi){vm.wifi=it}
         setting("Actualizar enlaces si falla el video",vm.autoRepair){vm.autoRepair=it}
     setting("Brillo durante la carga",vm.shimmer){vm.shimmer=it}
+    var universal by remember{mutableStateOf(vm.prefs.getBoolean("universalFallback",true))}
+    setting("Lector web si falla la colección",universal){universal=it;vm.prefs.edit().putBoolean("universalFallback",it).apply()}
     Heading("Datos y privacidad")
         Column(edge,verticalArrangement=Arrangement.spacedBy(8.dp)){
             Note("Las búsquedas del índice son locales. Al consultar ediciones se envía el título a proveedores externos. Sus módulos verificados se ejecutan en un proceso separado con permisos de la app.")
@@ -170,7 +172,7 @@ fun Preferences(vm:EngineZero){
                 TextButton({importFile.launch(arrayOf("application/json","text/plain"))}){Text("Restaurar")}
             }
             TextButton({clear=true}){Text("Borrar historial")}
-            Note("Bankai Box 3.0.1 · Temporada vía Jikan / AniList / Bangumi · Índice adaptado de Anime Offline Database 2026-27, manami-project. ODbL 1.0 y DbCL 1.0. Las fichas no garantizan videos disponibles.")
+            Note("Bankai Box 3.0.2 · Temporada vía Jikan / AniList / Bangumi · Índice adaptado de Anime Offline Database 2026-27, manami-project. ODbL 1.0 y DbCL 1.0. Las fichas no garantizan videos disponibles.")
             TextButton({uri.openUri("https://github.com/Box-Hibi/Bankai-Box-Next")}){Text("Código, datos y créditos")}
             TextButton({uri.openUri("https://opendatacommons.org/licenses/odbl/1-0/")}){Text("Licencia de los datos")}
         }
