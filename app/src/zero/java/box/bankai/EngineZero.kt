@@ -186,7 +186,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
         pending=id to viewModelScope.async{prepare(s,e,lang)}
     }
     suspend fun library(ext:Extension,source:String?=null)=attempt(18000){
-        val books=connect(ext).filter{it.isBook}
+        val books=try{connect(ext).filter{it.isBook}}catch(t:Exception){android.util.Log.w("BankaiReader",ext.name+" "+t.javaClass.simpleName+" "+t.message?.takeIf{it.matches(Regex("[A-Za-z]+"))});throw t}
         books.firstOrNull{it.id==source}?:books.firstOrNull{it.lang.startsWith("es") && (source==null || source.startsWith("ext:"+ext.pkg+":"))}
     }
     init{

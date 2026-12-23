@@ -46,7 +46,7 @@ private fun category(w:Work):String{
 }
 private fun Work.inGroup(g:String)=g=="Todo" || category(this)==g || (g=="Webtoon" && (source.contains(".webtoons:") || tags.any{it.contains("webtoon",true)}))
 private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Builder(vm.app).data(url).apply{
-    if(part.edition!="bankai-web" && source.contains(".inmanga:"))setHeader("Referer","https://inmanga.com/")
+    if(part.edition !in listOf("bankai-web","bankai-dex") && source.contains(".inmanga:"))setHeader("Referer","https://inmanga.com/")
     part.headers.orEmpty().forEach{(h,v)->runCatching{setHeader(h,v)}}
 }.size(vm.app.resources.displayMetrics.widthPixels.coerceIn(640,1440),4096).build()
 
@@ -172,6 +172,11 @@ checkNotNull(pages(match))
             }
          }catch(e:Exception){
             ensureActive()
+            if(active!=null && chosen!=null && chosen.source!="web" && prefs.getBoolean("universalFallback",true) && tried.isEmpty()){
+                val direct=withTimeoutOrNull(10500){withContext(Dispatchers.IO){runCatching{Hybrid.manga(chosen,active)}.getOrNull()}}
+                ensureActive()
+                if(direct!=null){data=direct;problem=false;return@LaunchedEffect}
+            }
             if(active!=null && chosen!=null && chosen.source!="web" && tried.size<3){
                 tried.add(chosen.id)
                 val alt=(results+vm.comics).firstOrNull{it.id !in tried && canonical(it.title)==canonical(chosen.title) && safe(it)}
@@ -289,7 +294,7 @@ checkNotNull(pages(match))
                 }
             }else if(!loading && !problem)data?.let{part->
                 key(part.id,horizontal){
-                    val web=chosen.source=="web" || part.edition=="bankai-web"
+                    val web=chosen.source=="web" || part.edition in listOf("bankai-web","bankai-dex")
                 val loader=if(web)webLoader else vm.app.imageLoader
                 val k="page:"+chosen.id+":"+part.id
                     val pos=prefs.getInt(k,0).coerceIn(part.pages.indices)
@@ -304,7 +309,7 @@ checkNotNull(pages(match))
                         }
                     }
                     Row(edge.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                        Text("Página "+(current+1)+" / "+part.pages.size,Modifier.weight(1f),color=lilac)
+                        Text("Página "+(current+1)+" / "+part.pages.size+(if(part.edition=="bankai-dex")" · MangaDex" else ""),Modifier.weight(1f),color=lilac)
                         if(next!=null)TextButton({data=null;chapter=next}){Text("Siguiente capítulo")}
                     }
                     val permits=remember{Semaphore(2)}

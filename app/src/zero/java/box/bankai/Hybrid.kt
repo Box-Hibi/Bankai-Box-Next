@@ -59,4 +59,33 @@ internal object Hybrid {
             Stream(row.get("name")?.asString.orEmpty()+" "+hash(url).take(8)){p.copy(video=url)}
         }
     }
+
+    fun manga(work:Work,ch:Part):Part?{
+        val n=ch.number?.takeIf{it.isFinite() && it>0}?.toString()?.removeSuffix(".0")
+            ?:Regex("""(?i)^(?:chapter|capítulo|capitulo|#)\s*0*([1-9][0-9]*(?:\.[0-9]+)?)(?:\s|$)""").find(ch.title.trim())?.groupValues?.get(1)?:return null
+        val api="https://api.mangadex.org"
+        val title=URLEncoder.encode(work.title,"UTF-8")
+        val list=read("$api/manga?title=$title&limit=20&contentRating[]=safe&contentRating[]=suggestive")
+        if(list.get("total").asInt>20)return null
+        val series=list.getAsJsonArray("data").map{it.asJsonObject}.singleOrNull{row->
+            val a=row.getAsJsonObject("attributes")
+            a.getAsJsonObject("title").entrySet().any{canonical(it.value.asString)==canonical(work.title)}
+        }?:return null
+        val id=series.get("id").asString
+        require(id.matches(Regex("[0-9a-f-]{36}")))
+        val feed=read("$api/manga/$id/feed?translatedLanguage[]=es-la&translatedLanguage[]=es&chapter=$n&includeExternalUrl=0&limit=10")
+        val hit=feed.getAsJsonArray("data").map{it.asJsonObject}.firstOrNull{
+            val a=it.getAsJsonObject("attributes")
+            a.get("chapter").asString.toDoubleOrNull()==n.toDoubleOrNull() && a.get("pages").asInt>0 && a.get("translatedLanguage").asString in setOf("es","es-la")
+        }?:return null
+        val cid=hit.get("id").asString
+        require(cid.matches(Regex("[0-9a-f-]{36}")))
+        val response=read("$api/at-home/server/$cid?forcePort443=true")
+        val root=checked(response.get("baseUrl").asString).toString().trimEnd('/')
+        val chapter=response.getAsJsonObject("chapter")
+        val folder=chapter.get("hash").asString
+        val pages=chapter.getAsJsonArray("data").take(500).map{checked("$root/data/$folder/"+it.asString).toString()}
+        if(pages.isEmpty())return null
+        return ch.copy(pages=pages,headers=null,edition="bankai-dex")
+    }
 }
