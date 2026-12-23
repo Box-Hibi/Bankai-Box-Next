@@ -24,10 +24,16 @@ jobs:
               if isinstance(x,dict):
                   pkg=x.get('pkg',x.get('packageName',''))
                   if '.es.' in pkg:
-                      apk=x.get('apk',x.get('apkUrl','')).split('/')[-1]
+                      apk=x.get('apk',x['resources']['apkUrl']).split('/')[-1]
                       print(pkg,apk,x.get('nsfw'))
                       if any(t in pkg for t in ['animejl','henaojara','latanime','animejara','tioanime','animeflv','doramas']):
-                          try:print('SHA',pkg,hashlib.sha256(urllib.request.urlopen(base+'apk/'+apk).read()).hexdigest())
+                          try:
+                              import subprocess,os
+                              data=urllib.request.urlopen(base+'apk/'+apk).read()
+                              open('/tmp/check.apk','wb').write(data)
+                              info=subprocess.check_output([os.environ['ANDROID_HOME']+'/build-tools/35.0.0/aapt','dump','xmltree','/tmp/check.apk','AndroidManifest.xml'],text=True)
+                              print('SHA',pkg,apk,hashlib.sha256(data).hexdigest(),[v.strip() for v in info.splitlines() if 'ExtensionGenerated' in v or 'extension.class' in v])
+                              print(str(x)[:900])
                           except Exception as e:print(e)
                   else:
                       for y in x.values():scan(y)
