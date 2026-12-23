@@ -333,6 +333,22 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                             }
                             found.sortedBy{audioRank(it.title,language)}.take(3)
                         }.orEmpty()
+                        if(language==1 && hits.none{langOf(it.title)==1} && ext.name in listOf("AnimeAv1","Jkanime","MonosChinos","AnimeLatinoHD","SoloLatino","Katanime","LatAnime","VerAnimes")){
+                            launch{
+                                val extra=attempt(9500){
+                                    val src=connect(ext).firstOrNull()?:return@attempt null
+                                    val short=when{
+                                        "solo leveling temporada 2" in names->"Solo Leveling Season 2"
+                                        "kaoru hana wa rin to saku" in names->"Kaoru Hana wa Rin to Saku"
+                                        else->s.title.substringBefore(":").take(70)
+                                    }
+                                    val query=if(ext.name in listOf("AnimeLatinoHD","SoloLatino","LatAnime"))s.aliases.split('|').firstOrNull{it!=canonical(short) && it.length>4 && it.all{c->c.code<128}}?:short else "$short Latino"
+                                    val hit=src.list(query,1).works.firstOrNull{w->safe(w) && editionName(w.title) in names && hits.none{it.id==w.id}}?:return@attempt null
+                                    src.details(hit)
+                                }
+                                if(extra!=null)publish(extra)
+                            }
+                        }
                         for(w in hits){
                             val p=clients[w.source]?:continue
                             if(!deep && w.parts.isNotEmpty() && cache.lastModified()>System.currentTimeMillis()-3600000 && foundWorks.any{it.id==w.id})continue
@@ -516,7 +532,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                 delay(90)
             }
             for(i in 0..4)verified(s,e,i)?.let{onItem(i,it)}
-            if((0..4).none{verified(s,e,it)!=null} && episodes.size<=1)blocked[s.id]=System.currentTimeMillis()+90000
+            if((0..4).none{verified(s,e,it)!=null} && episodes.firstOrNull()?.let{episodeKey(it.part)==episodeKey(e.part)}==true)blocked[s.id]=System.currentTimeMillis()+90000
         }finally{session.cancel()}
     }
     private suspend fun scanEpisode(s:Show,e:Episode)=coroutineScope{

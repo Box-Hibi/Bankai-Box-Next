@@ -71,10 +71,10 @@ for term,pattern in [('Kaoru%sHana','kaoru hana|fragrant flower'),('Solo%sLeveli
             if any(t=="Reproducir" for t,b in screen()):break
             time.sleep(1)
         tap("Reproducir")
-        for _ in range(7):
+        for _ in range(9):
             labels=[t for t,b in screen()]
             choices=[i for i in ["Latino","Español","Japonés / Sub","Castellano","Idioma sin identificar"] if i in labels]
-            if choices and ("Solo" not in term or "Latino" in choices or not any("Comprobando" in t for t in labels)):break
+            if choices and ("Latino" in choices or not any("Comprobando" in t for t in labels)):break
             time.sleep(1)
         print("LANG",term,choices,flush=True)
         if not choices:continue

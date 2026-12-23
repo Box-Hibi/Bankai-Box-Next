@@ -56,7 +56,7 @@ class Atlas(app:Application){
 
 fun Show.released()=year<=java.time.Year.now().value && status!="Próximamente" && !Regex("""\b20[0-9]{2}\b""").findAll(title).any{it.value.toInt()>java.time.Year.now().value && it.value.toInt()<=java.time.Year.now().value+5}
 fun editionName(title:String):String{
-    val clean=baseName(title).replace(Regex(""" (?:doblado al espanol latino|doblado|espanol latino|latam|subtitulado en espanol|latino|lat|sub|castellano)$"""),"")
+    val clean=baseName(title).replace(Regex("""^(?:espanol latino|latino|latam|doblado) """),"").replace(Regex(""" (?:doblado al espanol latino|doblaje latino|audio espanol latino|es latino|latino hd|latinoamerica|doblado|espanol latino|latam|subtitulado en espanol|latino|lat|sub|castellano)$"""),"")
     if(clean.startsWith("solo leveling") || clean.startsWith("ore dake level up na ken")){
         if(Regex("""\b(?:arise from the shadow|s2|t2|season 2|2nd season|segunda temporada|temporada 2|2)\b""").containsMatchIn(clean) && !Regex("""\b(?:recap|especial|ova|movie|pelicula)\b""").containsMatchIn(clean))return "solo leveling temporada 2"
     }
