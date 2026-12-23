@@ -35,7 +35,8 @@ jobs:
         run: |
           import hashlib,json,urllib.request
           rows=json.load(open("app/src/main/assets/anime.json"))
-          assert len({r["pkg"] for r in rows})==13
+          assert len({r["pkg"] for r in rows})==len(rows)==12
+          assert all("donghua" not in r["pkg"].lower() for r in rows)
           for r in rows:
               assert r["warning"]=="SAFE" and r["anime"] and r["url"].startswith("https://raw.githubusercontent.com/yuzono/anime-repo/")
               try:
