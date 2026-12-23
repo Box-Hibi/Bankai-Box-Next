@@ -183,7 +183,9 @@ class EngineZero(val app:Application):AndroidViewModel(app){
         pending?.second?.cancel()
         pending=id to viewModelScope.async{prepare(s,e,lang)}
     }
-    suspend fun library(ext:Extension)=attempt(25000){connect(ext).first{it.isBook && it.lang.startsWith("es")}}
+    suspend fun library(ext:Extension,source:String?=null)=attempt(18000){
+        connect(ext).first{it.isBook && if(source!=null)it.id==source else it.lang.startsWith("es")}
+    }
     init{
         viewModelScope.launch{
             libraries=attempt{app.assets.open("directory.json").bufferedReader().use{json.fromJson(it,Array<Extension>::class.java).filter{!it.anime && !it.mixed}}}.orEmpty()

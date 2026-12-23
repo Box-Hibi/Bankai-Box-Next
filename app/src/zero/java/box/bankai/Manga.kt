@@ -57,6 +57,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
     var chapter by remember{mutableStateOf<Part?>(null)}
     var data by remember{mutableStateOf<Part?>(null)}
     var loading by remember{mutableStateOf(false)}
+    var loadMessage by remember{mutableStateOf("")}
     var problem by remember{mutableStateOf(false)}
     var retry by remember{mutableIntStateOf(0)}
     var filters by rememberSaveable{mutableStateOf(false)}
@@ -73,7 +74,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
     BackHandler(chosen!=null){previous()}
     LaunchedEffect(options,q,group,selected,page,retry,chosen,active,if(chosen==null)cached.size else 0){
         if(options.isEmpty())return@LaunchedEffect
-        problem=false;loading=true
+        problem=false;loading=true;loadMessage=""
         try{
             if(chosen==null){
                 results=cached
@@ -106,23 +107,46 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                 if(active==null){
                     detail=null
                     val remote=if(retry==0 && chosen.reference=="indexed")withTimeoutOrNull(5000){vm.cloudDetail(chosen)} else null
-                    val full=remote?:withTimeout(25000){withContext(Dispatchers.IO){checkNotNull(vm.library(ext)).details(chosen)}}
+                    val full=remote?:withTimeout(25000){withContext(Dispatchers.IO){checkNotNull(vm.library(ext,chosen.source)).details(chosen)}}
                     ensureActive();check(safe(full)&&full.parts.isNotEmpty());detail=full
                 }else{
                     data=null
-                    val part=withTimeout(36000){withContext(Dispatchers.IO){
-                        val p=checkNotNull(vm.library(ext))
-                        try{p.pages(active)}catch(t:Exception){
+                    val part=withTimeout(30000){withContext(Dispatchers.IO){
+                        val p=checkNotNull(vm.library(ext,chosen.source))
+                        suspend fun pages(ch:Part):Part?{
+                        if(ch.pages.isNotEmpty() && ch.pages.all{it.startsWith("https://")})return ch
+                        if(ch.pageList.isBlank())return null
+                        return try{
+                            withTimeoutOrNull(10000){p.pages(ch)}?.takeIf{it.pages.any{url->url.isNotBlank()}}
+                        }catch(t:Exception){
                             ensureActive()
-                            val updated=p.details(chosen)
-                            check(safe(updated))
-                            p.pages(updated.parts.first{it.id==active.id || (active.number!=null && active.number==it.number)})
+                            android.util.Log.w("BankaiReader","Lista de páginas: "+ext.name+" "+t.javaClass.simpleName)
+                            null
                         }
-                    }}
+                    }
+                    pages(active) ?: run{
+                        val updated=p.details(chosen)
+                        check(safe(updated) && updated.id==chosen.id)
+                        val match=updated.parts.firstOrNull{it.id==active.id}
+                            ?:updated.parts.singleOrNull{it.season==active.season && active.number!=null && it.number==active.number}
+                            ?:updated.parts.singleOrNull{it.season==active.season && canonical(it.title)==canonical(active.title)}
+                            ?:error("Capítulo no encontrado")
+                        checkNotNull(pages(match))
+                    }
+                }}
                     ensureActive();check(part.pages.isNotEmpty());data=part
                 }
             }
-        }catch(e:Exception){ensureActive();problem=true}finally{if(isActive)loading=false}
+         }catch(e:Exception){
+            ensureActive()
+            android.util.Log.w("BankaiReader","Consulta: "+e.javaClass.simpleName)
+            loadMessage=when{
+                e is TimeoutCancellationException -> "La colección tardó en responder."
+                active!=null -> "La colección no entregó páginas para este capítulo."
+                else -> "No se pudo abrir esta colección."
+            }
+            problem=true
+        }finally{if(isActive)loading=false}
     }
     Column(Modifier.fillMaxSize()){
         if(chosen==null){
@@ -166,7 +190,15 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                 if(active!=null)TextButton({horizontal=!horizontal;prefs.edit().putBoolean("paged",horizontal).apply()}){Text(if(horizontal)"Vertical" else "Páginas")}
             }
             if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
-            if(problem)TextButton({retry++},edge){Text("No se pudo cargar · Reintentar")}
+            if(problem)Column(edge){
+            Note(loadMessage)
+            Row{
+                TextButton({retry++}){Text("Reintentar")}
+                val alternate=(results+vm.comics).firstOrNull{it.id!=chosen.id && canonical(it.title)==canonical(chosen.title) && safe(it)}
+                if(alternate!=null)TextButton({detail=null;chapter=null;data=null;work=alternate;retry=0}){Text("Ver otra edición")}
+                else if(active!=null)TextButton({previous()}){Text("Otros capítulos")}
+            }
+        }
             if(active==null){
                 val book=detail?:chosen
                 val saved=prefs.getString("read:"+book.id,null)?.takeIf{key->book.parts.any{it.id==key}}
@@ -228,7 +260,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                                 if(fallback)permits.withPermit{
                                     try{
                                         val ext=options.first{chosen.source.startsWith("ext:"+it.pkg+":")}
-                                        val p=checkNotNull(vm.library(ext))
+                                        val p=checkNotNull(vm.library(ext,chosen.source))
                                         local=withContext(Dispatchers.IO){readImageFile(vm.app,p,url)}
                                     }catch(t:Exception){ensureActive();failed=true}
                                 }
