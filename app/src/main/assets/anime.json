@@ -117,19 +117,6 @@
     "warning": "SAFE"
   },
   {
-    "pkg": "eu.kanade.tachiyomi.animeextension.es.mundodonghua",
-    "name": "MundoDonghua",
-    "anime": true,
-    "langs": [
-      "es"
-    ],
-    "url": "https://raw.githubusercontent.com/yuzono/anime-repo/69f95eaa70c4c8037074a73b55e887c9d3c247df/apk/aniyomi-es.mundodonghua-v16.52.apk",
-    "icon": "https://cdn.jsdelivr.net/gh/yuzono/anime-repo@repo/icon/eu.kanade.tachiyomi.animeextension.es.mundodonghua.png",
-    "digest": "7655ba16531e0a3cd10583a1bb4ca4ee9444ebe023b20a72139cf56fa9e614fd",
-    "entry": ".ExtensionGenerated",
-    "warning": "SAFE"
-  },
-  {
     "pkg": "eu.kanade.tachiyomi.animeextension.es.sololatino",
     "name": "SoloLatino",
     "anime": true,

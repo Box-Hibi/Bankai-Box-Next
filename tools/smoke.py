@@ -132,6 +132,7 @@ try:
     for _ in range(2):
         if any(t=="Volver al catálogo" for t,_ in screen()):tap("Volver al catálogo")
     tap("Mi lista")
+    if not any(t=="Lecturas" for t,_ in screen()):tap("Mis listas")
     tap("Lecturas")
     library=screen()
     print("Lecturas guardadas",[t[:32] for t,_ in library if t][:18],flush=True)
@@ -147,8 +148,10 @@ try:
     shot("Ajustes")
     tap("Inicio")
     tap("Mi lista")
+    if any(t=="Mis listas" and b for t,b in screen()) and not any(t=="Favoritos" for t,_ in screen()):tap("Mis listas")
     tap("Favoritos")
     tap("Naruto")
+    tap("Ver episodios")
     for _ in range(6):
         if any(t=="Reproducir" for t,_ in screen()):
             tap("Reproducir")

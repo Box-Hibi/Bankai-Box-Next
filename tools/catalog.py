@@ -15,6 +15,7 @@ db.execute('create table alias(name text, id text)')
 for a in json.loads(src.read_text())['data']:
     tags=set(a.get('tags',[]))
     if any(re.search(r'\b(hentai|pornography|pornographic|18\+|adult content|erotica|explicit sex|ecchi|lolicon|shotacon|r18|nsfw|sexual violence)\b',t) for t in tags):continue
+    if any(re.search(r'\b(donghua|chinese animation|chinese anime|china animation|chinese production)\b',t.lower()) for t in tags):continue
     title=a['title'].strip()
     if not title:continue
     links=a['sources']

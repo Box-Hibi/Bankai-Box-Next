@@ -16,6 +16,10 @@ fun safe(w:Work)=!Regex("""(?i)\b(hentai|nsfw|pornograf[ií]a|er[oó]tica|smut|s
 fun Work.asShow()=Show(id,title,cover.ifBlank{banner},if(type=="movie")"Película" else type.uppercase(),0,parts.size,score,tags.joinToString("|"),"",baseName(title))
 val languageNames=listOf("Castellano","Latino","Original")
 fun langOf(text:String)=when(languageCode(text)){"es-ES"->0;"es-419"->1;"ja"->2;else->-1}
+fun episodeName(p:Part,index:Int=0):String{
+    val n=p.ordinal()?.toString()?.removeSuffix(".0") ?: (index+1).toString()
+    return "Episodio "+n
+}
 fun episodeKey(p:Part)=p.season.toString()+"/"+(p.ordinal()?.toString() ?: canonical(p.title))
 class Atlas(app:Application){
     private val db:SQLiteDatabase

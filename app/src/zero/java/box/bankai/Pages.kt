@@ -29,6 +29,8 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun Details(vm:EngineZero,s:Show){
+    var expandedList by rememberSaveable(s.id){mutableStateOf(false)}
+    BackHandler(expandedList){expandedList=false}
     val works=vm.choices
     val episodes=remember(works){vm.episodes}
     var query by rememberSaveable{mutableStateOf("")}
@@ -46,43 +48,59 @@ fun Details(vm:EngineZero,s:Show){
         vm.prime(s,target)
     }
     Row(edge.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-        IconButton({vm.back()}){Icon(Icons.Rounded.ArrowBack,"Volver")}
-        Text("Anime",Modifier.weight(1f),fontWeight=FontWeight.Bold)
+        IconButton({if(expandedList)expandedList=false else vm.back()}){Icon(Icons.Rounded.ArrowBack,"Volver")}
+        Text(if(expandedList)s.title else "Anime",Modifier.weight(1f),fontWeight=FontWeight.Bold)
         IconButton({vm.favorite(s)}){Icon(if(vm.fav.any{it.id==s.id})Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,"Guardar en mi lista",tint=mint)}
     }
+    key(expandedList){
     LazyColumn(contentPadding=PaddingValues(bottom=30.dp)){
-        item{
-            Box(edge.fillMaxWidth().clip(RoundedCornerShape(24.dp))){
-            Poster(s,Modifier.fillMaxWidth().height(204.dp))
-            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(ink.copy(.4f),ink.copy(.94f),ink))))
-            Row(Modifier.fillMaxWidth().align(Alignment.Center).padding(12.dp),horizontalArrangement=Arrangement.spacedBy(15.dp),verticalAlignment=Alignment.CenterVertically){
-                Poster(s,Modifier.width(112.dp).height(173.dp))
-                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    Text(s.title,fontSize=21.sp,lineHeight=24.sp,fontWeight=FontWeight.Bold,maxLines=4,overflow=TextOverflow.Ellipsis)
-                    Note(s.label)
-                    if(episodes.isNotEmpty())Text("Episodios · "+episodes.size,color=mint,fontWeight=FontWeight.Bold)
+        if(!expandedList)item{
+            Box(Modifier.fillMaxWidth().height(308.dp)){
+                Poster(s,Modifier.matchParentSize())
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(ink.copy(.08f),ink.copy(.28f),ink))))
+                Button({expandedList=true},Modifier.align(Alignment.Center),colors=ButtonDefaults.buttonColors(containerColor=Color.Black.copy(.77f),contentColor=Color.White)){
+                    Icon(Icons.Rounded.PlayArrow,null)
+                    Text("Ver episodios",fontWeight=FontWeight.Bold)
                 }
-            }}
+                Column(edge.align(Alignment.BottomStart).padding(bottom=12.dp)){
+                    Text(listOf(s.format,s.year.takeIf{it>0}?.toString(),s.status).filterNotNull().filter{it.isNotBlank()}.joinToString("   ·   ").uppercase(),color=mint,fontWeight=FontWeight.Bold,fontSize=12.sp)
+                    Text(s.title,fontSize=25.sp,lineHeight=28.sp,fontWeight=FontWeight.Black,maxLines=3,overflow=TextOverflow.Ellipsis)
+                }
+            }
         }
         item{
+            if(!expandedList){
             if(s.tags.isNotBlank())Pills(s.tags.split('|').map{it.trim()}.filter{it.isNotEmpty()},""){vm.browseGenre(it)}
             val desc=works.firstOrNull{it.summary.isNotBlank()}?.summary
             var expanded by remember{mutableStateOf(false)}
-            if(desc!=null)Text(desc,edge.padding(top=15.dp).clickable{expanded=!expanded},color=muted,fontSize=14.sp,maxLines=if(expanded)100 else 3,overflow=TextOverflow.Ellipsis)
+            if(desc!=null)Text(desc,edge.padding(vertical=10.dp).clip(shape).background(slate).clickable{expanded=!expanded}.padding(15.dp),color=muted,fontSize=14.sp,maxLines=if(expanded)100 else 3,overflow=TextOverflow.Ellipsis)
+            Row(edge.fillMaxWidth().padding(vertical=10.dp),horizontalArrangement=Arrangement.SpaceEvenly){
+                val labels=listOf("Favoritos","Viendo","Terminados","Ver después")
+                val icons=listOf(Icons.Rounded.Favorite,Icons.Rounded.PlayCircle,Icons.Rounded.CheckCircle,Icons.Rounded.Schedule)
+                labels.forEachIndexed{i,label->
+                    val active=if(i==0)vm.fav.any{it.id==s.id} else vm.grouped.any{it.show.id==s.id&&it.state==label}
+                    Column(Modifier.weight(1f).clickable{if(i==0)vm.favorite(s) else vm.assign(s,label)},horizontalAlignment=Alignment.CenterHorizontally){
+                        Icon(icons[i],null,Modifier.size(44.dp).background(if(active)mint else slate,CircleShape).padding(10.dp),tint=if(active)ink else muted)
+                        Text(label,fontSize=11.sp,color=if(active)mint else muted)
+                    }
+                }
+            }
+            Text("Episodios · "+episodes.size+if(s.score>0)"     ★ "+s.score else "",edge.clickable{expandedList=true}.padding(vertical=8.dp),fontWeight=FontWeight.Bold)
+            }
             Spacer(Modifier.height(10.dp))
             Pills(listOf("Latino","Original","Castellano"),languageNames[vm.language]){vm.language=languageNames.indexOf(it)}
             Column(edge,verticalArrangement=Arrangement.spacedBy(8.dp)){
                 if(episodes.isEmpty() && vm.looking)Note("Buscando episodios…")
                 if(resume!=null)Button({vm.play(s,resume)},Modifier.fillMaxWidth().height(52.dp),shape=shape,enabled=!vm.opening){
                     Icon(Icons.Rounded.PlayArrow,null)
-                    Text(if(record==null)"Reproducir" else "Continuar · "+resume.part.title,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Text(if(record==null)"Reproducir" else "Continuar · "+episodeName(resume.part),maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
                 if(vm.looking || vm.opening)LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(vm.opening)Text("Preparando video…",color=mint)
                 if(vm.playError.isNotBlank())Text(vm.playError,color=Color(0xffffb495))
                 if(!vm.looking && episodes.isEmpty())Note("Ficha de catálogo sin episodios confirmados en las fuentes consultadas.")
                 if(!vm.looking && (episodes.isEmpty() || vm.playError.isNotBlank()))TextButton({vm.open(s,true)}){Text("Buscar más ediciones")}
-                if(episodes.isNotEmpty()){
+                if(expandedList && episodes.isNotEmpty()){
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Text("Episodios · "+episodes.size,Modifier.weight(1f),fontSize=19.sp,fontWeight=FontWeight.Bold)
                         TextButton({newest=!newest}){Text(if(newest)"Más recientes" else "Desde el inicio")}
@@ -91,26 +109,76 @@ fun Details(vm:EngineZero,s:Show){
                 }
             }
         }
-        items(rows){ep-> 
+        if(!expandedList)item{
+            val genres=s.tags.split('|').filter{it.isNotBlank()}
+            val related=vm.confirmed.filter{it.id!=s.id && it.id !in vm.hidden && it.tags.split('|').any{g->g in genres}}
+            Rail(vm,"Relacionados",related.take(12))
+        }
+        if(expandedList)itemsIndexed(rows){i,ep-> 
             Row(edge.fillMaxWidth().padding(vertical=5.dp).clip(shape).background(slate).clickable(enabled=!vm.opening){vm.play(s,ep)}.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
                 Icon(Icons.Rounded.PlayCircle,"Reproducir episodio",tint=mint,modifier=Modifier.size(34.dp))
                 Column(Modifier.weight(1f).padding(horizontal=12.dp)){
-                    Text(ep.part.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Medium)
-                    Note(if(record?.key==episodeKey(ep.part))if(record.done)"Visto" else "En progreso" else "Temporada "+ep.part.season+"  "+ep.part.date)
+                    Text(episodeName(ep.part,if(newest)rows.lastIndex-i else i),maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Medium)
+                    Note(if(record?.key==episodeKey(ep.part))if(record.done)"Visto" else "En progreso" else "Temporada "+ep.part.season.coerceAtLeast(1))
                 }
                 IconButton({vm.play(s,ep,download=true)},enabled=!vm.opening){Icon(Icons.Rounded.Download,"Guardar si es descargable")}
             }
         }
     }
+    }
 }
 
 @Composable
 fun Library(vm:EngineZero){
-    var tab by rememberSaveable{mutableStateOf("Favoritos")}
+    var tab by rememberSaveable{mutableStateOf("")}
+    val labels=listOf("Favoritos","Viendo","Terminados","Ver después")
+    val history=vm.progress.map{it.show}
+    val watching=history.filter{show->vm.grouped.none{it.show.id==show.id}}
+    val groups=labels.associateWith{label->if(label=="Favoritos")vm.fav else (vm.grouped.filter{it.state==label}.map{it.show}+if(label=="Viendo")watching else emptyList()).distinctBy{it.id}}
+    BackHandler(tab.isNotEmpty()){tab=""}
     Column{
-        Heading("Mi lista")
-        Text(vm.fav.size.toString()+" favoritos   ·   "+vm.progress.count{!it.done}+" en progreso   ·   "+vm.saved.size+" descargas",edge,fontSize=12.sp,color=lilac)
-        Pills(listOf("Favoritos","Lecturas","Historial","Descargas"),tab){tab=it}
+        if(tab.isEmpty()){
+            Column(edge.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                Text("Mis listas",Modifier.padding(top=22.dp),fontWeight=FontWeight.Black,fontSize=28.sp)
+                Button({tab="Descargas"},Modifier.fillMaxWidth().height(56.dp),shape=shape){
+                    Icon(Icons.Rounded.Download,null)
+                    Text("Descargas",Modifier.padding(start=10.dp))
+                }
+                val icons=listOf(Icons.Rounded.Favorite,Icons.Rounded.PlayCircle,Icons.Rounded.CheckCircle,Icons.Rounded.Schedule)
+                val palette=listOf(Color(0xffff6587),Color(0xff67baff),Color(0xff55dfaa),Color(0xffffba57))
+                repeat(2){row->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                        repeat(2){col->
+                            val i=row*2+col
+                            val label=labels[i]
+                            val books=groups.getValue(label)
+                            Box(Modifier.weight(1f).height(115.dp).clip(shape).background(slate).clickable{tab=label}){
+                                books.firstOrNull()?.let{Poster(it,Modifier.align(Alignment.CenterEnd).width(78.dp).fillMaxHeight())}
+                                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(slate,slate.copy(.9f),palette[i].copy(.14f)))))
+                                Column(Modifier.padding(14.dp).fillMaxHeight(),verticalArrangement=Arrangement.SpaceBetween){
+                                    Row(verticalAlignment=Alignment.CenterVertically){
+                                        Icon(icons[i],null,tint=palette[i])
+                                        Text(" "+books.size,fontSize=24.sp,fontWeight=FontWeight.Black)
+                                    }
+                                    Text(label,fontWeight=FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                }
+                val total=groups.values.flatten().distinctBy{it.id}
+                Text(total.size.toString()+" animes únicos    ·    ≈ "+total.sumOf{it.count.coerceAtLeast(0)}*24/60+" h",Modifier.fillMaxWidth().clip(shape).background(slate).padding(16.dp),fontWeight=FontWeight.Bold)
+                Note("Duración del catálogo guardado a 24 min por episodio conocido.")
+                Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                    for(label in listOf("Lecturas","Historial"))OutlinedButton({tab=label},Modifier.weight(1f)){Text(label)}
+                }
+            }
+            return
+        }
+        Row(edge.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            IconButton({tab=""}){Icon(Icons.Rounded.ArrowBack,"Mis listas")}
+            Text(tab,fontSize=20.sp,fontWeight=FontWeight.Bold)
+        }
         if(tab=="Lecturas"){
             if(vm.readings.isEmpty())Text("Aquí aparecerán los capítulos que abras en Manga.",edge,color=muted)
             LazyColumn(contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -142,7 +210,7 @@ fun Library(vm:EngineZero){
                 TextButton({vm.local(w)},edge){Text(w.title+" · "+w.parts.first().title)}
             }}
         }else{
-            val list=if(tab=="Favoritos")vm.fav else vm.progress.map{it.show}
+            val list=groups[tab]?:history
             if(list.isEmpty())Text(if(tab=="Favoritos")"Toca el corazón en una ficha para guardarla." else "Tus reproducciones aparecerán aquí.",edge,color=muted)
             LazyVerticalGrid(GridCells.Adaptive(140.dp),contentPadding=PaddingValues(18.dp),horizontalArrangement=Arrangement.spacedBy(15.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
                 gridItems(list){CardFor(vm,it,Modifier.fillMaxWidth())}
