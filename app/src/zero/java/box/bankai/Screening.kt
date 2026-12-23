@@ -87,7 +87,7 @@ fun Screening(vm:EngineZero,item:SourceVideo){
                 setAudioAttributes(AudioAttributes.DEFAULT,true)
                 setHandleAudioBecomingNoisy(true)
                 trackSelectionParameters=trackSelectionParameters.buildUpon()
-                    .setPreferredAudioLanguages(*when(prefer){1->arrayOf("es-419","es-MX","es");0->arrayOf("es-ES","es");2->arrayOf("ja","jpn");else->emptyArray<String>()})
+                    .setPreferredAudioLanguages(*when(prefer){1->arrayOf("es-419","es-MX","es");0->arrayOf("es-ES","es");2->arrayOf("ja","jpn");4->arrayOf("es","spa");else->emptyArray<String>()})
                     .setPreferredTextLanguages("es","es-419")
                     .setMaxVideoSize(Int.MAX_VALUE,vm.quality.takeIf{it>0}?:Int.MAX_VALUE)
                     .build()
@@ -138,12 +138,12 @@ fun Screening(vm:EngineZero,item:SourceVideo){
                 val tag=current.data.audios.orEmpty().getOrNull(external)?.language ?: group.getTrackFormat(i).language.orEmpty()
                 val lang=langOf(tag)
                 chosen=if(lang>=0)languageNames[lang] else if(tag=="es")"Español" else "Audio del video"
-                if(lang>=0 && current.identity!="local")vm.prefs.edit().putInt("lang:"+current.show.id,lang).apply()
+
             }
             override fun onPlayerError(error:PlaybackException){
                 val at=player.currentPosition
                 save()
-                if(external>=0){external=-1;start(at)}
+                if(external>=0 && current.identity=="local"){external=-1;start(at)}
                 else vm.fail(item,current)
             }
         }
@@ -223,13 +223,13 @@ internal suspend fun verifyEdition(ctx:Context,item:SourceVideo,declared:Int):In
     try{
         p.volume=0f
         p.trackSelectionParameters=p.trackSelectionParameters.buildUpon()
-            .setPreferredAudioLanguages(*when(lang){1->arrayOf("es-419","es-MX","es");0->arrayOf("es-ES","es");2->arrayOf("ja","jpn");else->emptyArray<String>()})
+            .setPreferredAudioLanguages(*when(lang){1->arrayOf("es-419","es-MX","es");0->arrayOf("es-ES","es");2->arrayOf("ja","jpn");4->arrayOf("es","spa");else->emptyArray<String>()})
             .setPreferredTextLanguages("es","es-419").build()
         val known=formats.get(item.data.video)
         p.setMediaSource(buildSource(ctx,item,ext))
         p.prepare()
         withTimeoutOrNull(8200){
-            while(p.playbackState!=Player.STATE_READY && p.playerError==null)delay(60)
+            while(p.playerError==null && !(p.currentTracks.isTypeSelected(C.TRACK_TYPE_AUDIO) && p.currentTracks.isTypeSupported(C.TRACK_TYPE_VIDEO)) && p.playbackState!=Player.STATE_READY)delay(60)
             if(p.playerError!=null && known==null && formats.get(item.data.video)!=null){
                 p.setMediaSource(buildSource(ctx,item,ext))
                 p.prepare()
@@ -239,12 +239,13 @@ internal suspend fun verifyEdition(ctx:Context,item:SourceVideo,declared:Int):In
             val tracks=p.currentTracks
             val audio=tracks.groups.firstOrNull{it.type==C.TRACK_TYPE_AUDIO && it.isSelected}?:return@withTimeoutOrNull null
             val i=(0 until audio.length).firstOrNull{audio.isTrackSelected(it) && audio.isTrackSupported(it)}?:return@withTimeoutOrNull null
-            val tag=audio.getTrackFormat(i).language.orEmpty()
+            val tag=audio.getTrackFormat(i).language.orEmpty().lowercase()
             val code=langOf(tag)
             val actual=when{
                 code>=0->code
                 tag in listOf("","und","es","spa") && ext>=0->lang
                 tag in listOf("","und","es","spa") && declared>=0 && !(lang==2 && tag in listOf("es","spa"))->declared
+                tag in listOf("es","spa")->4
                 else->3
             }
             actual.takeIf{p.playerError==null && tracks.isTypeSupported(C.TRACK_TYPE_VIDEO)}

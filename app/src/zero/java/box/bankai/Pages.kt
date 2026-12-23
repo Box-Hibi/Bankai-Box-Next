@@ -46,7 +46,7 @@ fun Details(vm:EngineZero,s:Show){
     LaunchedEffect(s.id,resume?.part?.id,vm.language,vm.preload,vm.wifi,vm.opening){
         val target=resume?:return@LaunchedEffect
         if(vm.opening || !vm.canWarm())return@LaunchedEffect
-        delay(750)
+        delay(220)
         vm.prime(s,target)
     }
     Row(edge.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -227,12 +227,13 @@ private fun EditionDialog(vm:EngineZero,s:Show,ep:Episode,close:()->Unit){
                 Text("Selecciona el idioma",fontSize=23.sp,fontWeight=FontWeight.Bold)
                 Note("Los siguientes episodios usarán tu selección si está disponible.")
                 if(busy){LinearProgressIndicator(Modifier.fillMaxWidth(),color=mint);Note("Comprobando audio y video…")}
-                for(i in listOf(2,1,0,3)){
+                if(!busy && vm.defaultLanguage==1 && 1 !in options && options.isNotEmpty())Note("No se confirmó doblaje latino para este episodio.")
+                for(i in listOf(vm.defaultLanguage,1,4,0,2,3).distinct()){
                     val item=options[i]?:continue
-                    val color=listOf(Color(0xffffad70),Color(0xff66d697),Color(0xff70baff),lilac)[i]
-                    val label=listOf("Castellano","Latino","Japonés / Sub","Idioma sin identificar")[i]
+                    val color=listOf(Color(0xffffad70),Color(0xff66d697),Color(0xff70baff),lilac,Color(0xff79dcca))[i]
+                    val label=listOf("Castellano","Latino","Japonés / Sub","Idioma sin identificar","Español")[i]
                     Row(Modifier.fillMaxWidth().clip(shape).background(color.copy(.08f)).border(1.dp,color,shape).clickable{close();vm.choose(item,false)}.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
-                        Text(listOf("🇪🇸","🇲🇽","🇯🇵","🌐")[i],fontSize=22.sp)
+                        Text(listOf("🇪🇸","🇲🇽","🇯🇵","🌐","🌎")[i],fontSize=22.sp)
                         Text(label,Modifier.weight(1f).padding(start=10.dp),fontWeight=FontWeight.Bold)
                         if(!item.data.video.substringBefore('?').lowercase().endsWith(".m3u8") && !item.data.video.contains(".mpd"))IconButton({close();vm.choose(item,true)}){Icon(Icons.Rounded.Download,"Descargar "+label,tint=color)}
                         Icon(Icons.Rounded.PlayArrow,"Ver "+label,tint=color)
@@ -241,6 +242,7 @@ private fun EditionDialog(vm:EngineZero,s:Show,ep:Episode,close:()->Unit){
                 if(!busy && options.isEmpty()){
                     Note("Ningún servidor entregó audio y video compatibles. Prueba otra edición.")
                     TextButton({retry++}){Text("Reintentar")}
+                    TextButton({close();vm.open(s,true)}){Text("Buscar otras ediciones")}
                 }
             }
         }

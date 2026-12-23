@@ -127,7 +127,7 @@ fun CardFor(vm:EngineZero,s:Show,m:Modifier){
 }
 @Composable
 fun Rail(vm:EngineZero,name:String,candidates:List<Show>){
-    val rows=candidates.filter{vm.available(it)}
+    val rows=candidates.filter{vm.recommend(it)}.distinctBy{canonical(it.title)}
     if(rows.isEmpty())return
     Heading(name)
     LazyRow(contentPadding=PaddingValues(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(13.dp)){
@@ -138,19 +138,10 @@ fun Rail(vm:EngineZero,name:String,candidates:List<Show>){
 @Composable
 fun Discover(vm:EngineZero){
     val queue=remember(vm.live,vm.rails,vm.season,vm.dubs,vm.fresh){
-        val lists=listOf(vm.live,vm.dubs,vm.season,vm.fresh)+vm.rails.values
+        val lists=listOf(vm.dubs)+vm.rails.values+listOf(vm.live,vm.season,vm.fresh)
         (0..80).flatMap{i->lists.mapNotNull{it.getOrNull(i)}}.distinctBy{it.id}.filter{it.released()}
     }
-    var checking by remember{mutableStateOf(true)}
-    LaunchedEffect(queue){
-        checking=true
-        for(batch in queue.take(if(vm.canWarm())24 else 4).chunked(2)){
-            batch.map{launch{vm.inspect(it)}}.joinAll()
-            if(queue.count{vm.available(it)}>=10)break
-        }
-        checking=false
-    }
-    val picks=queue.filter{vm.available(it)}.take(7)
+    val picks=queue.filter{vm.recommend(it)}.distinctBy{canonical(it.title)}.take(7)
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=32.dp)){
         if(picks.isNotEmpty())item{
             val pages=rememberPagerState{picks.size}
@@ -176,7 +167,7 @@ fun Discover(vm:EngineZero){
                     }
                 }
             }
-        }else item{Column(edge){if(checking)LinearProgressIndicator(Modifier.fillMaxWidth());Note(if(checking)"Verificando reproducción…" else "Sin títulos verificados. Busca una serie para comprobarla.")}}
+        }else item{LinearProgressIndicator(Modifier.fillMaxWidth())}
         if(vm.progress.isNotEmpty())item{
             Heading("Seguir viendo")
             LazyRow(contentPadding=PaddingValues(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)){
@@ -198,9 +189,10 @@ fun Discover(vm:EngineZero){
                 items(vm.genres){g->OutlinedButton({vm.filter=g;vm.page=1}){Text(g)}}
             }
         }
+        item{Rail(vm,"Fuentes con doblaje latino",vm.dubs)}
+        item{Rail(vm,"Para ti",vm.rails.filterKeys{it in listOf("Romance","Isekai","Comedia","Fantasía")}.values.let{lists->(0..4).flatMap{i->lists.mapNotNull{it.getOrNull(i)}}})}
         item{Rail(vm,"Temporada actual",vm.season)}
         item{Rail(vm,"Para descubrir",vm.live)}
-        item{Rail(vm,"Selección latina",vm.dubs)}
         item{Rail(vm,"Recién actualizados",vm.fresh)}
         vm.rails.forEach{(label,rows)->item{Rail(vm,label,rows)}}
     }
@@ -224,7 +216,7 @@ fun Search(vm:EngineZero){
     val grid=androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     LaunchedEffect(q,vm.filter,kind,status,year){limit=54;grid.scrollToItem(0)}
     LaunchedEffect(vm.ready,q,vm.filter,kind,status,year,limit){
-        delay(280)
+        delay(150)
         rows=vm.find(q,vm.filter,kind,status,year,limit)
     }
     Column{
@@ -236,22 +228,12 @@ fun Search(vm:EngineZero){
             Pills(listOf("Estado","Finalizado","En emisión"),status.ifBlank{"Estado"}){status=if(it=="Estado")"" else it}
             Pills(listOf("Año")+(java.time.Year.now().value downTo 1950).map{it.toString()},year.ifBlank{"Año"}){year=if(it=="Año")"" else it}
         }
-        var pending by remember{mutableStateOf(false)}
-        var retry by remember{mutableIntStateOf(0)}
-        LaunchedEffect(rows,retry,q,limit){
-            pending=true
-            delay(350)
-            rows.filter{it.released()}.sortedByDescending{canonical(it.title)==canonical(q) || canonical(q) in it.keys()}.distinctBy{canonical(it.title) to it.year}.take(if(q.isBlank() && limit==54)8 else limit).chunked(2).forEach{batch->
-                batch.map{launch{vm.inspect(it)}}.joinAll()
-            }
-            pending=false
-        }
         val visible=rows.filter{vm.available(it)}.distinctBy{canonical(it.title) to it.year}
-        if(pending){LinearProgressIndicator(Modifier.fillMaxWidth());Note("Comprobando episodios y audio…")}
-        if(visible.isEmpty() && !pending)TextButton({vm.retryChecks();retry++},edge){Text("Sin reproducción confirmada · Reintentar")}
+        if(visible.isEmpty() && rows.isNotEmpty())TextButton({vm.retryChecks()},edge){Text("Sin fuentes recientes · Volver a buscar")}
+        else if(rows.isEmpty() && vm.ready)Text("Sin resultados",edge,color=muted)
         LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Adaptive(138.dp),state=grid,contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(16.dp),horizontalArrangement=Arrangement.spacedBy(14.dp)){
             gridItems(visible){CardFor(vm,it,Modifier.fillMaxWidth())}
-            if(rows.size==limit || (q.isBlank() && rows.size>8 && limit==54))item{TextButton({limit+=54}){Text("Ver más")}}
+            if(rows.size==limit)item{TextButton({limit+=54}){Text("Ver más")}}
         }
     }
 }
