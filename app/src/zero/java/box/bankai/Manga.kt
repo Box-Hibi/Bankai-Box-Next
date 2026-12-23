@@ -128,10 +128,10 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                     data=null
                     var webPage=active.webPage
 val part=if(active.pages.isNotEmpty() && active.pages.all{it.startsWith("https://")})active else try{withTimeout(30000){withContext(Dispatchers.IO){
-                        val p=checkNotNull(vm.library(ext,chosen.source))
+                        val p=checkNotNull(vm.library(ext,chosen.source)){"Colección no conectada"}
                         suspend fun pages(ch:Part):Part?{
                         if(ch.pages.isNotEmpty() && ch.pages.all{it.startsWith("https://")})return ch
-                        if(ch.pageList.isBlank())return null
+                        if(ch.pageList.isBlank() || (ch===active && p.id!=chosen.source))return null
                         return try{
                             withTimeoutOrNull(10000){p.pages(ch)}?.takeIf{it.pages.any{url->url.isNotBlank()}}
                         }catch(t:Exception){
@@ -142,13 +142,13 @@ val part=if(active.pages.isNotEmpty() && active.pages.all{it.startsWith("https:/
                     }
                     pages(active) ?: run{
                         val live=detail?.takeIf{it.id==chosen.id && it.details.isNotBlank()}?:chosen
-                        val updated=try{check(live.details.isNotBlank());p.details(live)}catch(t:Exception){
+                        val updated=try{check(live.details.isNotBlank() && p.id==live.source);p.details(live)}catch(t:Exception){
                             ensureActive()
                             val exact=p.list(chosen.title,1).works.filter{safe(it) && canonical(it.title)==canonical(chosen.title)}
                             val hit=exact.firstOrNull{it.id==chosen.id}?:exact.singleOrNull()?:throw t
                             p.details(hit)
                         }
-                        check(safe(updated) && updated.source==chosen.source && (updated.id==chosen.id || canonical(updated.title)==canonical(chosen.title)))
+                        check(safe(updated) && updated.source==p.id && (updated.id==chosen.id || canonical(updated.title)==canonical(chosen.title)))
                         val match=updated.parts.firstOrNull{it.id==active.id}
                             ?:updated.parts.singleOrNull{it.season==active.season && active.number!=null && it.number==active.number}
                             ?:updated.parts.singleOrNull{it.season==active.season && canonical(it.title)==canonical(active.title)}

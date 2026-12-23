@@ -480,5 +480,44 @@
     "digest": "63d087dd78789bb051de03f9e16897e31fbc5ffb4f8b4c1bf3e9b20b5b7aa0f9",
     "entry": "keiyoushi.source.Generated",
     "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.animeextension.es.doramasflix",
+    "name": "DoramasFlix",
+    "anime": true,
+    "langs": [
+      "es"
+    ],
+    "url": "https://raw.githubusercontent.com/yuzono/anime-repo/69f95eaa70c4c8037074a73b55e887c9d3c247df/apk/aniyomi-es.doramasflix-v16.59.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/yuzono/anime-repo@repo/icon/eu.kanade.tachiyomi.animeextension.es.doramasflix.png",
+    "digest": "06e981352980bd3ac6dc168b992777880cec6ebaa21095d48b696f9d15c9183d",
+    "entry": ".ExtensionGenerated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.animeextension.es.doramasyt",
+    "name": "DoramasYT",
+    "anime": true,
+    "langs": [
+      "es"
+    ],
+    "url": "https://raw.githubusercontent.com/yuzono/anime-repo/69f95eaa70c4c8037074a73b55e887c9d3c247df/apk/aniyomi-es.doramasyt-v16.45.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/yuzono/anime-repo@repo/icon/eu.kanade.tachiyomi.animeextension.es.doramasyt.png",
+    "digest": "110362f93651f9dc01eb9c245eb6e938eac642d2d6f2adca387a6914467aed7c",
+    "entry": ".ExtensionGenerated",
+    "warning": "SAFE"
+  },
+  {
+    "pkg": "eu.kanade.tachiyomi.animeextension.es.latanime",
+    "name": "LatAnime",
+    "anime": true,
+    "langs": [
+      "es"
+    ],
+    "url": "https://raw.githubusercontent.com/yuzono/anime-repo/69f95eaa70c4c8037074a73b55e887c9d3c247df/apk/aniyomi-es.latanime-v16.49.apk",
+    "icon": "https://cdn.jsdelivr.net/gh/yuzono/anime-repo@repo/icon/eu.kanade.tachiyomi.animeextension.es.latanime.png",
+    "digest": "c264659fa6393edaaf42be940e274c85dc7d2cb1f28580de060d2f5bdd7fe5c8",
+    "entry": ".ExtensionGenerated",
+    "warning": "MIXED"
   }
 ]

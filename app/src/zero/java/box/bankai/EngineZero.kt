@@ -186,7 +186,8 @@ class EngineZero(val app:Application):AndroidViewModel(app){
         pending=id to viewModelScope.async{prepare(s,e,lang)}
     }
     suspend fun library(ext:Extension,source:String?=null)=attempt(18000){
-        connect(ext).first{it.isBook && if(source!=null)it.id==source else it.lang.startsWith("es")}
+        val books=connect(ext).filter{it.isBook}
+        books.firstOrNull{it.id==source}?:books.firstOrNull{it.lang.startsWith("es") && (source==null || source.startsWith("ext:"+ext.pkg+":"))}
     }
     init{
         viewModelScope.launch{

@@ -126,7 +126,7 @@ try:
                 break
             time.sleep(2)
         print("Estado lector",[t[:40] for t,_ in screen() if t][:15])
-    print("Diagnóstico de imágenes",adb("logcat -d -s BankaiReader:I").splitlines()[:4])
+    print("Diagnóstico de imágenes",adb("logcat -d -s BankaiReader:I").splitlines()[-8:])
     if any(t=="Volver al catálogo" for t,_ in screen()):
         for _ in range(2):
             if any(t=="Volver al catálogo" for t,_ in screen()):tap("Volver al catálogo")

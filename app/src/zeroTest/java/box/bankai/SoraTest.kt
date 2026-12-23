@@ -12,5 +12,13 @@ class SoraTest{
         assertEquals(rows.size,rows.distinctBy{it.pkg}.size)
         assertTrue(rows.all{it.anime && !it.mixed && "es" in it.langs})
     }
+    @Test fun registered(){
+        fun list(file:String)=json.fromJson(java.io.File("src/main/assets/"+file+".json").readText(),Array<Extension>::class.java)
+        val registry=list("directory").associateBy{it.pkg}
+        for(e in list("anime")+list("optional-anime")){
+            assertEquals(e.digest,registry[e.pkg]?.digest)
+            assertEquals(e.url,registry[e.pkg]?.url)
+        }
+    }
     @Test fun integrity(){assertTrue(Host.verified("sora".toByteArray(),hash("sora")))}
 }
