@@ -56,8 +56,8 @@ class EngineZero(val app:Application):AndroidViewModel(app){
     private val history=app.getSharedPreferences("history",0)
     private val rejected=mutableSetOf<String>()
     private var failures=0
-    private val checks=Semaphore(2)
-    private val linkSlots=Semaphore(4)
+    private val checks=Semaphore(3)
+    private val linkSlots=Semaphore(6)
     var retryTarget by mutableStateOf<Episode?>(null)
         private set
     var refreshingLinks by mutableStateOf(false)
@@ -264,7 +264,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
     suspend fun inspect(s:Show)=tests.withPermit {
         if(!s.released() || available(s) || (blocked[s.id]?:0)>System.currentTimeMillis())return@withPermit
         val started=System.currentTimeMillis()
-        val good=withTimeoutOrNull(22000){
+        val good=withTimeoutOrNull(16500){
             coroutineScope {
                 val ready=CompletableDeferred<SourceVideo>()
                 val tried=mutableSetOf<String>()
@@ -273,7 +273,8 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                     collectWorks(s,false,defaultLanguage){pool->
                         for(w in pool){
                             if(!tried.add(w.id) || ready.isCompleted)continue
-                            val ep=Episode(w,w.parts.first())
+                            val ep=Episode(w,w.parts.firstOrNull{it.ordinal()==1f}?:w.parts.first())
+                            android.util.Log.i("BankaiSource",w.source.substringBeforeLast(":")+" parts="+w.parts.size)
                             jobs+=launch{
                                 val result=resolve(s,ep,defaultLanguage,emptySet(),listOf(w),true,true)
                                 if(result!=null){link(s,w);ready.complete(result)}
@@ -394,10 +395,10 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                             attempt(18000){
                                 val provider=if(ep.work.source.startsWith("addon:"))null else clients[ep.work.source]?:connect(entries.first{ep.work.source.startsWith("ext:"+it.pkg+":")}).first{it.id==ep.work.source}
                                 val seen=mutableSetOf<Stream>()
-                                val perEdition=Semaphore(2)
+                                val perEdition=Semaphore(3)
                                 coroutineScope {
                                     fun submit(rows:List<Stream>){
-                                        for(option in rows.sortedBy{audioRank(it.name,lang)}){
+                                        for(option in rows.sortedBy{audioRank(it.name,lang)*10+if(Regex("(?i)mp4|m3u8|hls|direct|1080p|720p").containsMatchIn(it.name))0 else 1}){
                                             if(winner.isCompleted)break
                                             val identity=ep.work.id+"|"+option.name+"|"+ep.part.id
                                             if(identity in skip || !seen.add(option))continue
@@ -424,7 +425,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                                                         val result=candidate.copy(language=observed)
                                                         if(warmed.size>24)warmed.clear()
                                                         warmed[key(s,e,observed)]=System.currentTimeMillis() to result
-                                                        if(firstValid || (!scan && observed==lang))winner.complete(result)
+                                                        if(firstValid || (!scan && observed==lang)){android.util.Log.i("BankaiSource","valid "+ep.work.source.substringBeforeLast(":")+" lang="+observed);winner.complete(result)}
                                                     }
                                                 }
                                             }
@@ -432,6 +433,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
                                     }
                                     val rows=attempt(9000){if(provider==null)Hybrid.streams(ep.work,ep.part,addon) else provider.streams(ep.part,lang){submit(it)}}
                                     if(rows!=null)submit(rows)
+                                    android.util.Log.i("BankaiSource",ep.work.source.substringBeforeLast(":")+" options="+seen.size)
                                 }
                             }
                         }

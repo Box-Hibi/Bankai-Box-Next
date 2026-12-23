@@ -27,10 +27,29 @@ import androidx.media3.exoplayer.source.*
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.*
 
+private val formats=android.util.LruCache<String,String>(90)
+private val probeHttp by lazy {
+    mediaClient.newBuilder().addInterceptor{chain->
+        val response=chain.proceed(chain.request())
+        if(response.isSuccessful){
+            val url=chain.request().url.toString()
+            val mime=response.header("Content-Type").orEmpty().lowercase()
+            val path=response.request.url.encodedPath.lowercase()
+            val type=when{
+                "mpegurl" in mime || path.endsWith(".m3u8")->"application/x-mpegURL"
+                "dash+xml" in mime || path.endsWith(".mpd")->"application/dash+xml"
+                ("octet-stream" in mime || "text/plain" in mime) && response.peekBody(12).string().trimStart().startsWith("#EXTM3U")->"application/x-mpegURL"
+                else->null
+            }
+            if(type!=null)formats.put(url,type)
+        }
+        response
+    }.build()
+}
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 private fun buildSource(ctx:Context,item:SourceVideo,external:Int):MediaSource{
     val p=item.data
-    val http=OkHttpDataSource.Factory(mediaClient).setDefaultRequestProperties(p.headers.orEmpty())
+    val http=OkHttpDataSource.Factory(probeHttp).setDefaultRequestProperties(p.headers.orEmpty())
     val factory=DefaultMediaSourceFactory(DefaultDataSource.Factory(ctx,http))
     val subs=p.subtitles.orEmpty().map{t->
         MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(t.url))
@@ -40,7 +59,7 @@ private fun buildSource(ctx:Context,item:SourceVideo,external:Int):MediaSource{
                 else->MimeTypes.TEXT_VTT
             }).setLanguage(t.language).setLabel(t.language).build()
     }
-    val main=factory.createMediaSource(MediaItem.Builder().setMediaId(p.id).setUri(p.video).setSubtitleConfigurations(subs).build())
+    val main=factory.createMediaSource(MediaItem.Builder().setMediaId(p.id).setUri(p.video).apply{formats.get(p.video)?.let{setMimeType(it)}}.setSubtitleConfigurations(subs).build())
     val sound=p.audios.orEmpty().getOrNull(external)?:return main
     return MergingMediaSource(true,FilteringMediaSource(main,setOf(C.TRACK_TYPE_VIDEO,C.TRACK_TYPE_TEXT,C.TRACK_TYPE_METADATA)),
         FilteringMediaSource(factory.createMediaSource(MediaItem.fromUri(sound.url)),C.TRACK_TYPE_AUDIO))
@@ -206,10 +225,16 @@ internal suspend fun verifyEdition(ctx:Context,item:SourceVideo,declared:Int):In
         p.trackSelectionParameters=p.trackSelectionParameters.buildUpon()
             .setPreferredAudioLanguages(*when(lang){1->arrayOf("es-419","es-MX","es");0->arrayOf("es-ES","es");2->arrayOf("ja","jpn");else->emptyArray<String>()})
             .setPreferredTextLanguages("es","es-419").build()
+        val known=formats.get(item.data.video)
         p.setMediaSource(buildSource(ctx,item,ext))
         p.prepare()
         withTimeoutOrNull(8200){
             while(p.playbackState!=Player.STATE_READY && p.playerError==null)delay(60)
+            if(p.playerError!=null && known==null && formats.get(item.data.video)!=null){
+                p.setMediaSource(buildSource(ctx,item,ext))
+                p.prepare()
+                while(p.playbackState!=Player.STATE_READY && p.playerError==null)delay(60)
+            }
             android.util.Log.i("EditionCheck","tracks="+p.currentTracks.groups.size+" error="+p.playerError?.errorCodeName)
             val tracks=p.currentTracks
             val audio=tracks.groups.firstOrNull{it.type==C.TRACK_TYPE_AUDIO && it.isSelected}?:return@withTimeoutOrNull null

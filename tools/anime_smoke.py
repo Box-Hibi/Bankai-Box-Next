@@ -80,14 +80,14 @@ for term,pattern in [('Kaoru%sHana','kaoru hana|fragrant flower'),('Solo%sLeveli
                 print("FRAME",term,choices[0],flush=True)
                 break
     except Exception as ex: print("TEST_ERROR",term,str(ex)[:150])
-    finally:print("TRACE",term,adb("logcat -d -s BankaiCheck:I AndroidRuntime:E")[-800:],flush=True)
+    finally:print("TRACE",term,adb("logcat -d -s BankaiCheck:I BankaiSource:I AndroidRuntime:E")[-1500:],flush=True)
 adb("am","force-stop",pkg)
 adb("am","start","-W","-n",pkg+"/box.bankai.MainActivity")
 time.sleep(5)
 tap("Manga")
 tap("Extensiones · 0")
-tap("URL de index.min.json")
-url="https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json"
+tap("URL de index.pb o JSON")
+url="https://github.com/keiyoushi/extensions/raw/repo/index.pb"
 for i in range(0,len(url),12):
     adb("input","text",url[i:i+12])
     time.sleep(.2)
@@ -96,6 +96,17 @@ tap("Cargar")
 time.sleep(7)
 print("MANGA_TEST",[t for t,b in screen() if t][:14],flush=True)
 shot("Fuentes")
+assert any(t.startswith("Fuentes disponibles") and not t.endswith("· 0") for t,b in screen())
+tap("Filtrar fuentes")
+adb("input","text","InManga")
+adb("input","keyevent","KEYCODE_BACK")
+time.sleep(2)
+items=[t for t,b in screen() if t.startswith("+")]
+if items:
+    tap(items[0])
+    time.sleep(6)
+    print("MANGA_TEST preview",[t[:90] for t,b in screen() if t][:12],flush=True)
+    if any(t=="Cancelar" for t,b in screen()):tap("Cancelar")
 tap("Listo")
 tap("Abrir enlace")
 tap("Enlace del capítulo")

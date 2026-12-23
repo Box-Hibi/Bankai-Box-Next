@@ -241,12 +241,12 @@ fun Search(vm:EngineZero){
         LaunchedEffect(rows,retry,q,limit){
             pending=true
             delay(300)
-            rows.filter{it.released()}.take(if(q.isBlank() && limit==54)8 else limit).chunked(2).forEach{batch->
+            rows.filter{it.released()}.distinctBy{canonical(it.title) to it.year}.take(if(q.isBlank() && limit==54)8 else limit).chunked(2).forEach{batch->
                 batch.map{launch{vm.inspect(it)}}.joinAll()
             }
             pending=false
         }
-        val visible=rows.filter{vm.available(it)}
+        val visible=rows.filter{vm.available(it)}.distinctBy{canonical(it.title) to it.year}
         if(pending){LinearProgressIndicator(Modifier.fillMaxWidth());Note("Comprobando episodios y audio…")}
         if(visible.isEmpty() && !pending)TextButton({vm.retryChecks();retry++},edge){Text("Sin reproducción confirmada · Reintentar")}
         LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Adaptive(138.dp),state=grid,contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(16.dp),horizontalArrangement=Arrangement.spacedBy(14.dp)){
