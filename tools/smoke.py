@@ -98,6 +98,7 @@ try:
                 time.sleep(16)
                 tap("Pantalla completa")
                 time.sleep(1)
+                if any(t.upper()=="GOT IT" for t,_ in screen()):tap("GOT IT")
                 assert not any(t in ("Volver al catálogo","Mi lista","Abrir en navegador") for t,_ in screen())
                 adb("input","keyevent","KEYCODE_BACK")
                 time.sleep(1)
