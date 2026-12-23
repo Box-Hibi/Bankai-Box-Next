@@ -13,7 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 // A private secondary process keeps third-party runtime failures out of the UI.
-// It shares the application's permissions. Only signed directory entries may load.
+// It shares the application's permissions. Anime uses bundled pins. Readers require explicit local approval.
 private data class Query(
     val pkg:String, val op:String, val id:Long=0, val text:String="", val index:Int=0,
     val work:Work?=null, val part:Part?=null, val season:Int?=null,
@@ -81,9 +81,9 @@ class CatalogProcess:ContentProvider(){
         return pipe[0]
     }
     private suspend fun execute(q:Query,partial:(List<Choice>)->Unit):Any{
-        val ext=directory.getValue(q.pkg)
-        val all=loaded[q.pkg] ?: locks.computeIfAbsent(q.pkg){Mutex()}.withLock {
-            loaded[q.pkg] ?: Host.load(app,ext).also{loaded[q.pkg]=it}
+        val ext=directory[q.pkg]?.takeIf{it.anime}?:requireNotNull(LocalSources.get(app,q.pkg))
+        val all=loaded[ext.digest] ?: locks.computeIfAbsent(q.pkg){Mutex()}.withLock {
+            loaded[ext.digest] ?: Host.load(app,ext).also{loaded[ext.digest]=it}
         }
         if(q.op=="connect")return all.map{Entry(it.sourceId,it.name,it.lang,it.hasLatest)}
         val p=all.first{it.sourceId==q.id}

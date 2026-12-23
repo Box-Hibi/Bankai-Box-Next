@@ -56,6 +56,10 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
     var webDialog by remember{mutableStateOf(false)}
     val webLoader=remember(vm){coil.ImageLoader.Builder(vm.app).okHttpClient(client).build()}
     DisposableEffect(webLoader){onDispose{webLoader.shutdown()}}
+    var repos by remember{mutableStateOf(false)}
+    if(repos)Repositories(vm){repos=false}
+    var rtl by remember{mutableStateOf(prefs.getBoolean("rtl",true))}
+    var chrome by remember{mutableStateOf(true)}
     val options=vm.libraries
     var q by rememberSaveable{mutableStateOf("")}
     var group by rememberSaveable{mutableStateOf("Todo")}
@@ -88,7 +92,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
             detail=chosen;data=active
             return@LaunchedEffect
         }
-        if(options.isEmpty())return@LaunchedEffect
+        if(options.isEmpty()){results=emptyList();loading=false;problem=false;return@LaunchedEffect}
         problem=false;loading=true;loadMessage=""
         try{
             if(chosen==null){
@@ -105,7 +109,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                 }
                 val slots=Semaphore(2)
                 coroutineScope{
-                    for(ext in pool.take(if(q.isBlank())4 else 8))launch{
+                    for(ext in pool)launch{
                         val incoming=slots.withPermit{
                             try{
                                 val p=vm.library(ext)?:return@launch
@@ -121,8 +125,7 @@ private fun Work.readerImage(vm:EngineZero,url:String,part:Part)=ImageRequest.Bu
                 val ext=options.first{chosen.source.startsWith("ext:"+it.pkg+":")}
                 if(active==null){
                     detail=null
-                    val remote=if(retry==0 && chosen.reference=="indexed")withTimeoutOrNull(5000){vm.cloudDetail(chosen)} else null
-                    val full=remote?:withTimeout(25000){withContext(Dispatchers.IO){checkNotNull(vm.library(ext,chosen.source)).details(chosen)}}
+                    val full=withTimeout(25000){withContext(Dispatchers.IO){checkNotNull(vm.library(ext,chosen.source)).details(chosen)}}
                     ensureActive();check(safe(full)&&full.parts.isNotEmpty());detail=full
                 }else{
                     data=null
@@ -172,28 +175,6 @@ checkNotNull(pages(match))
             }
          }catch(e:Exception){
             ensureActive()
-            if(active!=null && chosen!=null && chosen.source!="web" && prefs.getBoolean("universalFallback",true) && tried.isEmpty()){
-                val direct=withTimeoutOrNull(10500){withContext(Dispatchers.IO){runCatching{Hybrid.manga(chosen,active)}.getOrNull()}}
-                ensureActive()
-                if(direct!=null){data=direct;problem=false;return@LaunchedEffect}
-            }
-            if(active!=null && chosen!=null && chosen.source!="web" && tried.size<3){
-                tried.add(chosen.id)
-                val alt=(results+vm.comics).firstOrNull{it.id !in tried && canonical(it.title)==canonical(chosen.title) && safe(it)}
-                if(alt!=null){
-                    val other=runCatching{withTimeoutOrNull(9500){
-                        vm.cloudDetail(alt)?.takeIf{it.parts.isNotEmpty()}?:withContext(Dispatchers.IO){
-                            val lib=options.firstOrNull{alt.source.startsWith("ext:"+it.pkg+":")}
-                            lib?.let{vm.library(it,alt.source)?.details(alt)}
-                        }
-                    }}.getOrNull()
-                    ensureActive()
-                    val same=other?.parts?.singleOrNull{it.season==active.season && (if(active.number!=null)it.number==active.number else canonical(it.title)==canonical(active.title))}
-                    if(other!=null && same!=null && safe(other)){
-                        work=other;detail=other;chapter=same;data=null;return@LaunchedEffect
-                    }
-                }
-            }
             android.util.Log.w("BankaiReader","Consulta: "+e.javaClass.simpleName+" "+e.stackTrace.firstOrNull{it.className.startsWith("box.bankai")}?.lineNumber)
             loadMessage=when{
                 e is TimeoutCancellationException -> "La colección tardó en responder."
@@ -212,6 +193,11 @@ checkNotNull(pages(match))
         if(webDialog)WebEntry(vm,{webDialog=false}){book,part->
             webDialog=false;work=book;detail=book;chapter=part;data=part;problem=false;loading=false
         }
+            Row(edge,verticalAlignment=Alignment.CenterVertically){
+                TextButton({repos=true}){Text("Extensiones · "+options.size)}
+                if(options.isEmpty())Note("Añade un repositorio y activa una fuente.")
+            }
+            if(options.isEmpty())return@Column
             OutlinedTextField(q,{q=it.take(90);page=1},edge.fillMaxWidth(),placeholder={Text("Buscar en todas las colecciones",fontSize=13.sp)},singleLine=true,shape=shape,leadingIcon={Icon(Icons.Rounded.Search,null)},trailingIcon={IconButton({filters=!filters}){Icon(Icons.Rounded.Tune,"Colecciones")}})
             Pills(listOf("Todo","Manga","Manhwa","Manhua","Webtoon","Cómic"),group){group=it;page=1}
             if(filters){
@@ -245,7 +231,7 @@ checkNotNull(pages(match))
                 }
             }
         }else{
-            Row(edge.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            if(chrome || active==null || problem)Row(edge.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 IconButton({previous()}){Icon(Icons.Rounded.ArrowBack,"Volver al catálogo")}
                 Text(active?.title?:chosen.title,Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Bold)
                 if(active!=null)TextButton({horizontal=!horizontal;prefs.edit().putBoolean("paged",horizontal).apply()}){Text(if(horizontal)"Vertical" else "Páginas")}
@@ -308,7 +294,9 @@ checkNotNull(pages(match))
                             loader.execute(chosen.readerImage(vm,url,part))
                         }
                     }
-                    Row(edge.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    val gestures=rememberCoroutineScope()
+                    if(chrome)Row(edge.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                        if(horizontal)TextButton({rtl=!rtl;prefs.edit().putBoolean("rtl",rtl).apply()}){Text(if(rtl)"←" else "→")}
                         Text("Página "+(current+1)+" / "+part.pages.size+(if(part.edition=="bankai-dex")" · MangaDex" else ""),Modifier.weight(1f),color=lilac)
                         if(next!=null)TextButton({data=null;chapter=next}){Text("Siguiente capítulo")}
                     }
@@ -350,7 +338,15 @@ checkNotNull(pages(match))
                         offset=if(scale==1f)Offset.Zero else offset+pan
                     }
                     Box(Modifier.fillMaxSize().clipToBounds()
-                        .pointerInput(part.id){detectTapGestures(onDoubleTap={
+                        .pointerInput(part.id,rtl,horizontal){detectTapGestures(onTap={pos->
+                            val side=pos.x/size.width
+                            if(!horizontal || side in .33f.. .67f || scale>1f)chrome=!chrome
+                            else gestures.launch{
+                                val dest=pager.currentPage+if((side<.33f)==rtl)1 else -1
+                                if(dest in part.pages.indices)pager.animateScrollToPage(dest)
+                                else if(dest>=part.pages.size && next!=null){data=null;chapter=next;chrome=true}
+                            }
+                        },onDoubleTap={
                             scale=if(scale>1f)1f else 2f
                             offset=Offset.Zero
                         })}
@@ -362,7 +358,7 @@ checkNotNull(pages(match))
                             translationX=offset.x.coerceIn(-x,x)
                             translationY=offset.y.coerceIn(-y,y)
                         }){
-                        if(horizontal)androidx.compose.foundation.pager.HorizontalPager(state=pager,modifier=Modifier.fillMaxSize(),userScrollEnabled=scale==1f,beyondViewportPageCount=1){sheet(part.pages[it])}
+                        if(horizontal)androidx.compose.foundation.pager.HorizontalPager(state=pager,reverseLayout=rtl,modifier=Modifier.fillMaxSize(),userScrollEnabled=scale==1f,beyondViewportPageCount=1){sheet(part.pages[it])}
                         else LazyColumn(state=scroll,userScrollEnabled=scale==1f){items(part.pages){url->sheet(url)}}
                     }
                 }

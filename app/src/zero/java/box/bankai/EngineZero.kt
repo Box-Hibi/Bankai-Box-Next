@@ -162,7 +162,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
         val f=File(app.filesDir,"bankai-"+kind+".json")
         suspend fun use(rows:List<Work>){
             if(rows.isEmpty())return
-            if(kind=="book"){comics=rows;return}
+            
             videoIndex=rows
             val mix=rows.groupBy{it.source}.values.take(14)
             val top=(0..5).flatMap{i->mix.mapNotNull{it.getOrNull(i)}}
@@ -185,14 +185,14 @@ class EngineZero(val app:Application):AndroidViewModel(app){
         pending?.second?.cancel()
         pending=id to viewModelScope.async{prepare(s,e,lang)}
     }
+    fun forgetReader(e:Extension){clients.keys.filter{it.startsWith("ext:"+e.pkg+":")}.forEach{clients.remove(it)}}
     suspend fun library(ext:Extension,source:String?=null)=attempt(18000){
         val books=try{connect(ext).filter{it.isBook}}catch(t:Exception){android.util.Log.w("BankaiReader",ext.name+" "+t.javaClass.simpleName+" "+t.message?.takeIf{it.matches(Regex("[A-Za-z]+"))});throw t}
-        books.firstOrNull{it.id==source}?:books.firstOrNull{it.lang.startsWith("es") && (source==null || source.startsWith("ext:"+ext.pkg+":"))}
+        if(source!=null)books.firstOrNull{it.id==source} else books.firstOrNull{it.lang.startsWith("es")}?:books.firstOrNull()
     }
     init{
         viewModelScope.launch{
-            libraries=attempt{app.assets.open("directory.json").bufferedReader().use{json.fromJson(it,Array<Extension>::class.java).filter{!it.anime && !it.mixed}}}.orEmpty()
-            launch{pull("book")}
+            libraries=attempt{LocalSources.list(app)}.orEmpty()
             val f=File(app.filesDir,"season-v3.json")
             season=attempt{f.readJson<Array<Show>>().toList()}.orEmpty()
             if(season.isEmpty() || System.currentTimeMillis()-f.lastModified()>3600000L){
@@ -238,7 +238,7 @@ class EngineZero(val app:Application):AndroidViewModel(app){
     }
     fun reload(){
         val current=++generation
-        if(videoIndex.isNotEmpty())viewModelScope.launch{pull("book");pull("anime")}
+        if(videoIndex.isNotEmpty())viewModelScope.launch{pull("anime")}
         entries.filter{(!it.mixed || latAnime) && it.name in listOf("Jkanime","MonosChinos","AnimeLatinoHD","SoloLatino","Katanime")}.forEach{e->
             viewModelScope.launch{
                 val p=slots.withPermit{attempt{connect(e).firstOrNull()}}?:return@launch
