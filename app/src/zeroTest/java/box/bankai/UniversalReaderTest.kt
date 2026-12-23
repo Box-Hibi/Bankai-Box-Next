@@ -31,4 +31,9 @@ class UniversalReaderTest {
     @Test fun imageSelector(){
         assertEquals(listOf(base+"p.webp"),parse("""<img class="sheet" data-src="p.webp"><img src="other.png">""","img.sheet"))
     }
+    @Test fun customLazyAndPicture(){
+        val s="""<main><div data-page-url="1.jpg"></div><picture><img class="sheet" data-original-src="2.png"></picture></main>"""
+        assertEquals(listOf(base+"1.jpg",base+"2.png"),parse(s))
+        assertEquals(listOf(base+"2.png"),parse(s,"img.sheet"))
+    }
 }

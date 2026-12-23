@@ -13,8 +13,8 @@ internal object UniversalReader {
     private val noise=Regex("""(?i)(^|[ /_.-])(avatar|logo|icons?|ads?|banner|sponsor|placeholder|pixel|tracking|spinner|loader|emoji|thumb|thumbnail)([ /_.-]|$)""")
     private val image=Regex("""(?i)\.(png|webp|avif|jpe?g|gif)(?:[?#]|$)""")
     private val background=Regex("""(?i)url\(\s*['"]?([^'")]+)""")
-    private val attr=listOf("data-original","data-src","data-lazy-src","data-url","data-image","data-actualsrc","data-echo","data-cfsrc","data-full","data-lazy","src")
-    private val candidates="img, picture, [data-src], [data-image], [data-original], [data-lazy-src], [style*=background], a[href]"
+    private val attr=listOf("data-original","data-src","data-lazy-src","data-url","data-image","data-actualsrc","data-echo","data-cfsrc","data-full","data-lazy","data-original-src","data-lazyload","data-page-url","data-image-url","src")
+    private val candidates="img, picture, [data-srcset], [style*=background], a[href], "+attr.dropLast(1).joinToString(", "){"[$it]"}
     private val network=client.newBuilder().callTimeout(10,TimeUnit.SECONDS).build()
 
     fun load(link:String,selector:String="",avif:Boolean=true):WebChapter {
@@ -47,6 +47,7 @@ internal object UniversalReader {
         }
         fun best(set:String):String?=set.split(',').asSequence().mapNotNull{
             val parts=it.trim().split(Regex("\\s+"))
+            if(!avif && parts.first().substringBefore("?").endsWith(".avif",true))return@mapNotNull null
             val url=normalize(parts.first())?:return@mapNotNull null
             val weight=parts.getOrNull(1)?.dropLast(1)?.toFloatOrNull()?:1f
             url to weight
@@ -73,7 +74,7 @@ internal object UniversalReader {
         val nodes=if(scoped)roots.select(candidates) else doc.select(candidates)
         val html=linkedSetOf<String>()
         if(custom.isEmpty() || scoped)for(node in nodes){
-            if(node.parent()?.tagName()=="picture")continue
+            if(node.parent()?.let{it.tagName()=="picture" && it in nodes}==true)continue
             if(noise.containsMatchIn(node.className()+" "+node.id()))continue
             if(listOf("width","height").any{(node.attr(it).toIntOrNull()?:999) in 1..48})continue
             extract(node)?.let{html.add(it)}

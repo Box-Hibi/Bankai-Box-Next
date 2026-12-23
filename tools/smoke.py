@@ -74,6 +74,27 @@ try:
     time.sleep(6)
     print("Lector manga", [t[:28] for t,_ in screen() if t][:22],flush=True)
     shot("Lectura")
+    import os
+    tap("Abrir enlace")
+    tap("Enlace del capítulo")
+    adb("input","text","https://raw.githubusercontent.com/Box-Hibi/Bankai-Box-Next/"+os.environ["GITHUB_SHA"]+"/tools/chapter.html")
+    adb("input","keyevent","KEYCODE_BACK")
+    time.sleep(1)
+    tap("Abrir capítulo")
+    for _ in range(15):
+        if adb("logcat -d -s BankaiReader:I").count("Imagen cargada")>=2:break
+        time.sleep(2)
+    shot("CapituloWeb")
+    print("Prueba web", [t[:50] for t,_ in screen() if t][:12],adb("logcat -d -s BankaiReader:I").splitlines()[-4:],flush=True)
+    web_ok=adb("logcat -d -s BankaiReader:I").count("Imagen cargada")>=2
+    if any(t=="Páginas" for t,_ in screen()):
+        tap("Páginas")
+        web_ok=web_ok and any(t=="Vertical" for t,_ in screen())
+        tap("Vertical")
+    else:web_ok=False
+    print("Lectura web y cambio de modo",web_ok,flush=True)
+    if any(t=="Volver al catálogo" for t,_ in screen()):tap("Volver al catálogo")
+    else:tap("Cancelar")
     for typ in ("Manhua","Manhwa","Manga","Todo"):
         tap(typ)
         time.sleep(1)
@@ -93,11 +114,12 @@ try:
         for _ in range(9):
             rows=screen()
             if any(t=="Empezar a leer" for t,_ in rows):
+                before=adb("logcat -d -s BankaiReader:I").count("Imagen cargada")
                 tap("Empezar a leer")
                 for _ in range(14):
                     time.sleep(2)
-                    if "Imagen cargada" in adb("logcat -d -s BankaiReader:I"):break
-                print("capítulo abierto", "Imagen cargada" in adb("logcat -d -s BankaiReader:I"),flush=True)
+                    if adb("logcat -d -s BankaiReader:I").count("Imagen cargada")>before:break
+                print("capítulo abierto", adb("logcat -d -s BankaiReader:I").count("Imagen cargada")>before,flush=True)
                 break
             time.sleep(2)
         print("Estado lector",[t[:40] for t,_ in screen() if t][:15])
@@ -147,6 +169,7 @@ try:
     time.sleep(3)
     assert pid()==ui
     print("Retorno OK",flush=True)
+    assert web_ok,"No se verificó el lector web"
 finally:
     lines=adb("logcat -b crash -d -t 80").splitlines()
     for line in lines:
